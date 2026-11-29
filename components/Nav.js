@@ -29,7 +29,9 @@ export default function Nav() {
       href: "/org-insights",
       label: "Dashboard",
     },
-    ...(!identity?.introducerDemo?.enabled ? [{ href: "/organisation-learning", label: "Organisation Learning" }] : []),
+    ...(identity?.introducerDemo?.enabled
+      ? [{ href: "/introducer/workplace-overview?section=organisation-learning", label: "Organisation Learning" }]
+      : [{ href: "/organisation-learning", label: "Organisation Learning" }]),
     ...(activeWorkplaceMembership?.role === "organisation_admin" || identity?.introducerDemo?.employerAdminAvailable === true
       ? [
           {
@@ -38,19 +40,23 @@ export default function Nav() {
           },
         ]
       : []),
-    ...(!identity?.introducerDemo?.enabled ? [{
-      href: "/hr-coach",
-      label: "Ask Root",
-    }] : []),
+    ...(identity?.introducerDemo?.enabled
+      ? [{ href: "/introducer/workplace-overview?section=ask-root", label: "Ask Root" }]
+      : [{ href: "/hr-coach", label: "Ask Root" }]),
     {
       href: "/executive-review",
       label: "Executive Review",
     },
     ...(identity?.introducerDemo?.enabled ? [{ href: "/launch-kit", label: "Launch Kit" }] : []),
-    ...(!identity?.introducerDemo?.enabled ? [
-      { href: "/presentation-support", label: "Interventions" },
-      { href: "/organisations/pricing", label: "Pricing" },
-    ] : []),
+    ...(identity?.introducerDemo?.enabled
+      ? [
+          { href: "/introducer/workplace-overview?section=interventions", label: "Interventions" },
+          { href: "/introducer/workplace-overview?section=pricing", label: "Pricing" },
+        ]
+      : [
+          { href: "/presentation-support", label: "Interventions" },
+          { href: "/organisations/pricing", label: "Pricing" },
+        ]),
   ];
 
   const links =
