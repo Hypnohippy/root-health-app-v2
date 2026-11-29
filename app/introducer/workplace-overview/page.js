@@ -38,7 +38,7 @@ const FEATURES = {
     points: [
       ["Select an area of need", "Use anonymous trends and organisational context to identify a suitable wellbeing priority."],
       ["Plan and communicate", "Review initiative rationale, possible support activities, and communication materials."],
-      ["Demonstration restriction", "Sending a real presentation or proposal request is disabled in this demo. The Launch Kit shows safe, fictional communication materials."],
+      ["Demonstration restriction", "Configure a fictional intervention and prepare a workshop brief, without sending real enquiries."],
     ],
     link: "/launch-kit",
     linkText: "Open the fictional Launch Kit",
@@ -50,7 +50,7 @@ const FEATURES = {
     points: [
       ["Platform coverage", "The live pricing experience explains what employers and their people receive within Root Workplace."],
       ["Commercial discussion", "Workforce size and delivery requirements shape the appropriate proposal."],
-      ["Demonstration restriction", "This preview does not show a live quote, accept payments or create employer subscriptions. Current commercial terms should be confirmed directly with Root Health."],
+      ["Demonstration restriction", "Compare published membership bands safely; no checkout or account creation is available."],
     ],
     link: "/org-insights",
     linkText: "Return to the fictional employer dashboard",
@@ -72,6 +72,57 @@ export default function IntroducerWorkplaceOverview() {
   const [learningLoading, setLearningLoading] = useState(false);
   const [learningSaving, setLearningSaving] = useState(false);
   const [learningNotice, setLearningNotice] = useState("");
+  const [fictionalEvidence, setFictionalEvidence] = useState(null);
+  const [evidenceError, setEvidenceError] = useState("");
+  const [interventionFocus, setInterventionFocus] = useState("Recovery and Resilience");
+  const [interventionAudience, setInterventionAudience] = useState("Managers");
+  const [interventionDuration, setInterventionDuration] = useState("45 minutes");
+  const [interventionFormat, setInterventionFormat] = useState("Online");
+  const [interventionPrepared, setInterventionPrepared] = useState(false);
+  const [interventionCopyNotice, setInterventionCopyNotice] = useState("");
+  const [workforceBand, setWorkforceBand] = useState("51–150 employees");
+
+  const pricingBands = [
+    { workforce: "Up to 50 employees", price: "£695", monthly: 695, description: "Complete platform for smaller organisations." },
+    { workforce: "51–150 employees", price: "£1,295", monthly: 1295, description: "Continuous support, learning and reporting for growing organisations." },
+    { workforce: "151–500 employees", price: "£2,495", monthly: 2495, description: "Wider workforce coverage and leadership intelligence." },
+    { workforce: "501–1,000 employees", price: "£4,495", monthly: 4495, description: "Multi-team and larger workforce coverage." },
+    { workforce: "More than 1,000 employees", price: "Bespoke", monthly: null, description: "Membership begins from £6,000 per month; scope is individually agreed." },
+  ];
+  const selectedPricingBand = pricingBands.find((band) => band.workforce === workforceBand) || pricingBands[1];
+  const interventionBrief = [
+    "ROOT WORKPLACE — FICTIONAL INTERVENTION PREVIEW",
+    "Employer: Northstar Studio (fictional)",
+    "Priority: " + interventionFocus,
+    "Audience: " + interventionAudience,
+    "Proposed duration: " + interventionDuration,
+    "Delivery: " + interventionFormat,
+    "Protected evidence context: " + String(fictionalEvidence?.snapshot?.recommendedFocus || "Evidence will guide the choice of priority."),
+    "Intention: Equip participants with practical awareness, supportive conversations and achievable next steps.",
+    "Review approach: Check engagement and compare future anonymous wellbeing measures to the current protected baseline.",
+    "Status: Demonstration preview only; not submitted, booked or delivered.",
+  ].join("\n");
+
+  async function loadInterventionEvidence(organisationId) {
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/organisation/insights?organisationId=" + encodeURIComponent(organisationId), {
+        cache: "no-store", headers: { Authorization: "Bearer " + session.access_token },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.organisationId !== organisationId || !result.snapshot) throw new Error("Fictional insights are unavailable.");
+      setFictionalEvidence(result);
+    } catch (error) { setEvidenceError(error?.message || "Fictional insights are unavailable."); }
+  }
+
+  async function copyInterventionBrief() {
+    try {
+      await navigator.clipboard.writeText(interventionBrief);
+      setInterventionCopyNotice("Fictional brief copied. No external request has been submitted.");
+    } catch { setInterventionCopyNotice("Copy was unavailable; select the preview text manually."); }
+  }
+
 
   async function loadLearning() {
     setLearningLoading(true);
@@ -149,6 +200,8 @@ export default function IntroducerWorkplaceOverview() {
           identity?.capabilities?.canUseWorkplace === true;
         setStatus(accepted ? "authorised" : "denied");
         if (accepted && requested === "organisation-learning") loadLearning();
+        if (accepted && requested === "interventions" && identity?.introducerDemo?.organisationId)
+          loadInterventionEvidence(identity.introducerDemo.organisationId);
       }
     }).catch(() => { if (!cancelled) setStatus("denied"); });
     return () => { cancelled = true; };
@@ -239,6 +292,58 @@ export default function IntroducerWorkplaceOverview() {
                   <p style={styles.footer}>New reviews are appended, not overwritten. Dashboard insights remain subject to normal privacy thresholds.</p>
                 </div>
               )}
+              {section === "interventions" && (
+                <div style={styles.askPanel}>
+                  <h2 style={styles.smallTitle}>Build a fictional workplace intervention</h2>
+                  <p>Prepare a real usable initiative brief based on the fictional employer picture. No third-party email or commercial request is sent.</p>
+                  <p><strong>Current protected focus:</strong> {fictionalEvidence?.snapshot?.recommendedFocus || "Awaiting employer evidence"}</p>
+                  {evidenceError && <p role="alert" style={styles.error}>{evidenceError}</p>}
+                  <div style={styles.measureGrid}>
+                    {[
+                      ["Priority", interventionFocus, setInterventionFocus, ["Recovery and Resilience", "Stress and Anxiety", "Sleep and Energy", "Manager Support", "Workplace Communication"]],
+                      ["Audience", interventionAudience, setInterventionAudience, ["Employees", "Managers", "Leadership Team", "Employees and Managers"]],
+                      ["Duration", interventionDuration, setInterventionDuration, ["30 minutes", "45 minutes", "60 minutes", "To be agreed"]],
+                      ["Delivery", interventionFormat, setInterventionFormat, ["Online", "In person", "Self-delivery pack"]],
+                    ].map(([label, value, setter, options]) => (
+                      <label key={label} style={styles.inputLabel}>{label}
+                        <select style={styles.askInput} value={value}
+                          onChange={(event) => {setter(event.target.value); setInterventionPrepared(false);}}>
+                          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setInterventionPrepared(true)} style={styles.cta}>Prepare fictional intervention brief</button>
+                  {interventionPrepared && (
+                    <div style={styles.brief}>
+                      <h3>Proposed workshop and review plan</h3>
+                      <pre style={styles.briefText}>{interventionBrief}</pre>
+                      <button type="button" onClick={copyInterventionBrief} style={styles.cta}>Copy fictional brief</button>
+                      {interventionCopyNotice && <p role="status">{interventionCopyNotice}</p>}
+                    </div>
+                  )}
+                  <p style={styles.footer}>This previews initiative planning and evidence-based follow-up. It does not create a real booking or change a production intervention record.</p>
+                </div>
+              )}
+              {section === "pricing" && (
+                <div style={styles.askPanel}>
+                  <h2 style={styles.smallTitle}>Explore the Root Workplace membership</h2>
+                  <p>Workforce-size pricing reproduced from the current live Root Workplace pricing page. Demonstration only — no checkout, live quote or enrolment.</p>
+                  <label htmlFor="demo-workforce-band" style={styles.inputLabel}>Workforce size
+                    <select id="demo-workforce-band" value={workforceBand} onChange={(e) => setWorkforceBand(e.target.value)} style={styles.askInput}>
+                      {pricingBands.map((band) => <option value={band.workforce} key={band.workforce}>{band.workforce}</option>)}
+                    </select>
+                  </label>
+                  <div style={styles.priceResult}>
+                    <p style={styles.kicker}>{selectedPricingBand.workforce}</p>
+                    <h2 style={styles.priceHeading}>{selectedPricingBand.price}</h2>
+                    <p>{selectedPricingBand.monthly ? "per month" : "Enterprise quote required"}</p>
+                    <p>{selectedPricingBand.description}</p>
+                    <p><strong>Included:</strong> Personal Root for employees; anonymous Organisation Insights; Ask Root; Organisation Learning; Executive Reviews; evidence-led recommendations; launch materials; outcome reviews.</p>
+                    <p style={styles.footer}>Published membership information is illustrative, not a binding offer. Commercial terms are confirmed by Root Health.</p>
+                  </div>
+                </div>
+              )}
               {section === "ask-root" && (
                 <div style={styles.askPanel}>
                   <h2 style={styles.smallTitle}>Ask Root about Northstar Studio</h2>
@@ -267,7 +372,7 @@ export default function IntroducerWorkplaceOverview() {
               )}
               <a style={styles.cta} href={feature.link}>{feature.linkText}</a>
             </section>
-            <p style={styles.footer}>This is a fictional-employer demonstration. Interventions and Pricing remain read-only pending functional parity work. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
+            <p style={styles.footer}>This is a fictional-employer demonstration. Interventions now supports fictional initiative configuration and Pricing supports workforce-band comparison, without outside actions. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
           </>
         )}
       </div>
@@ -299,4 +404,8 @@ const styles = {
   error: { color: "#923126", fontWeight: 700 },
   measureGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 },
   inputLabel: { display: "grid", gap: 6, fontWeight: 650 },
+  brief: { marginTop: 16, padding: 18, borderRadius: 16, background: "rgba(255,255,255,.92)", border: "1px solid #d6dfd0" },
+  briefText: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", font: "inherit", lineHeight: 1.7 },
+  priceResult: { marginTop: 18, padding: 24, borderRadius: 18, background: "rgba(255,255,255,.9)", border: "1px solid #d6dfd0" },
+  priceHeading: { fontFamily: "Georgia,serif", fontSize: 44, margin: "8px 0" },
 };
