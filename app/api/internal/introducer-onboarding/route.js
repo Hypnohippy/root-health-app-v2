@@ -158,19 +158,27 @@ export async function POST(request) {
         for(let page=1;page<=50;page++) {
           const {data:userPage,error:userListError}=await db.auth.admin.listUsers({page,perPage:1000});
           if(userListError || !Array.isArray(userPage?.users)) throw new Error("Preview Auth identities could not be checked.");
-          if(userPage.users.some(user=>user.email?.toLowerCase()===assertion.recipientEmail)) return reply({error:"This email already has an account in the isolated Preview. Root must resolve the identity collision before inviting."},409);
+          if(userPage.users.some(user=>user.email?.toLowerCase()===assertion.recipientEmail &&
+               !(preserveVerifiedIdentity && user.id===replacementUserId)))
+            return reply({error:"This email already has an account in the isolated Preview. Root must resolve the identity collision before inviting."},409);
           if(userPage.users.length<1000) break;
           if(page===50) throw new Error("Preview Auth identity search could not confirm uniqueness.");
         }
-        const {data:linkData,error:linkError}=await db.auth.admin.generateLink({type:"invite",email:assertion.recipientEmail,options:{
-          redirectTo:`${activationOrigin}/reset-password?next=%2Fintroducer`,
-          data:{professional_introducer_invite:true,commercial_introducer_id:assertion.introducerId},
-        }});
-        if(linkError || !linkData?.user?.id || !linkData?.properties?.action_link || linkData.user.email?.toLowerCase()!==assertion.recipientEmail) throw new Error("A unique verified-email invitation could not be prepared.");
+        const linkType=preserveVerifiedIdentity ? "recovery" : "invite";
+        const options={redirectTo:`${activationOrigin}/reset-password?next=%2Fintroducer`};
+        if(!preserveVerifiedIdentity) options.data={professional_introducer_invite:true,commercial_introducer_id:assertion.introducerId};
+        const {data:linkData,error:linkError}=await db.auth.admin.generateLink({
+          type:linkType,email:assertion.recipientEmail,options,
+        });
+        if(linkError || !linkData?.user?.id || !linkData?.properties?.action_link ||
+           linkData.user.email?.toLowerCase()!==assertion.recipientEmail ||
+           (preserveVerifiedIdentity && linkData.user.id!==replacementUserId))
+          throw new Error("A unique verified-email invitation could not be prepared.");
         actionLink=linkData.properties.action_link;
-        if(!validatePreviewActivationLink(actionLink,{previewOrigin:previewUrl.origin,activationOrigin,previewSupabaseRef:INTRODUCER_PREVIEW_SUPABASE_REF}) ||
+        if(!validatePreviewActivationLink(actionLink,{previewOrigin:previewUrl.origin,activationOrigin,
+            previewSupabaseRef:INTRODUCER_PREVIEW_SUPABASE_REF,expectedType:linkType}) ||
            new URL(actionLink).origin!==new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin) {
-          await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
+          if(!preserveVerifiedIdentity) await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
           throw new Error("Supabase generated an invitation with an unexpected redirect.");
         }
         const rowValues={commercial_introducer_id:assertion.introducerId,activation_request_id:assertion.requestId,assertion_jti:assertion.requestId,
@@ -194,7 +202,8 @@ export async function POST(request) {
           // durable onboarding record cannot be committed, remove only this
           // just-created, still-unconfirmed identity carrying our exact marker.
           const {data:userData}=await db.auth.admin.getUserById(linkData.user.id).catch(()=>({data:null}));
-          if(userData?.user?.email_confirmed_at==null && userData?.user?.user_metadata?.professional_introducer_invite===true &&
+          if(!preserveVerifiedIdentity && userData?.user?.email_confirmed_at==null &&
+             userData?.user?.user_metadata?.professional_introducer_invite===true &&
              userData?.user?.user_metadata?.commercial_introducer_id===assertion.introducerId) {
             await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
           }
