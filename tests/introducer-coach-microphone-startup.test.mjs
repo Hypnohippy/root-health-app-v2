@@ -17,5 +17,7 @@ test("Voice asks for microphone before reserving paid provider time and times ou
  assert.match(flow,/Root Voice accepted the connection\. Connecting audio/);
 });
 test("Open voice data channel clears transient status and enters listening state",()=>{
- assert.match(flow,/dc\\.onopen = \\(\\) => \\{[\\s\\S]*?setVoiceTimeNotice\\(\\"\\"\\)/);
+ assert.ok(flow.includes('dc.onopen = () => {'));
+ assert.ok(flow.includes('setVoiceTimeNotice("");'));
+ assert.ok(flow.includes('setVoiceState("listening");'));
 });
