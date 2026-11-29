@@ -729,20 +729,44 @@ const startVoiceSession = async () => {
   animate();
 };
 
-    const mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-    });
-
+    // Browsers can leave getUserMedia pending indefinitely when a device
+    // chooser or permission prompt is blocked. A local timeout makes this
+    // recoverable without ever reserving paid provider time.
+    setVoiceTimeNotice("Requesting microphone permission…");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone capture is unavailable in this browser. Check site permissions and use HTTPS.");
+    }
+    let microphoneTimedOut = false;
+    let microphoneTimer;
+    const microphoneRequest = navigator.mediaDevices.getUserMedia({ audio: true })
+      .then((stream) => {
+        if (microphoneTimedOut) {
+          stream.getTracks().forEach((track) => track.stop());
+          return null;
+        }
+        return stream;
+      });
+    const mediaStream = await Promise.race([
+      microphoneRequest,
+      new Promise((_, reject) => {
+        microphoneTimer = window.setTimeout(() => {
+          microphoneTimedOut = true;
+          reject(new Error("Microphone permission did not complete. Check Chrome's microphone permission and selected input device."));
+        }, 12000);
+      }),
+    ]).finally(() => window.clearTimeout(microphoneTimer));
+    if (!mediaStream) throw new Error("The microphone was not available.");
     mediaStream.getTracks().forEach((track) => {
       pc.addTrack(track, mediaStream);
     });
+    setVoiceTimeNotice("Microphone connected. Preparing secure voice connection…");
 
     const dc = pc.createDataChannel("oai-events");
     dataChannelRef.current = dc;
 
   dc.onopen = () => {
   console.log("VOICE CHANNEL OPEN");
-
+  setVoiceTimeNotice("");
   setVoiceState("listening");
 
   dc.send(
@@ -1120,6 +1144,7 @@ if (message.type === "error") {
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    setVoiceTimeNotice("Microphone ready. Requesting the Root Voice session…");
   const sdpResponse = await fetch("/api/realtime-session", {
   method: "POST",
   headers: {
@@ -1145,6 +1170,7 @@ if (message.type === "error") {
     }
 
     const answerSdp = await sdpResponse.text();
+    setVoiceTimeNotice("Root Voice accepted the connection. Connecting audio…");
 
     await pc.setRemoteDescription({
       type: "answer",
