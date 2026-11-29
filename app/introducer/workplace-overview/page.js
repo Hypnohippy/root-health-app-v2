@@ -41,8 +41,8 @@ const FEATURES = {
       ["Plan and communicate", "Review initiative rationale, possible support activities, and communication materials."],
       ["Demonstration restriction", "Configure a fictional intervention and prepare a workshop brief, without sending real enquiries."],
     ],
-    link: "/launch-kit",
-    linkText: "Open the fictional Launch Kit",
+    link: "/executive-review",
+    linkText: "Review the fictional Executive Review",
   },
   pricing: {
     heading: "Pricing",
@@ -79,6 +79,13 @@ export default function IntroducerWorkplaceOverview() {
   const [interventionAudience, setInterventionAudience] = useState("Managers");
   const [interventionDuration, setInterventionDuration] = useState("45 minutes");
   const [interventionFormat, setInterventionFormat] = useState("Online");
+  const [interventionSupport, setInterventionSupport] = useState("Self-delivery pack");
+  const [interventionLocation, setInterventionLocation] = useState("");
+  const [interventionContact, setInterventionContact] = useState("");
+  const [interventionEmail, setInterventionEmail] = useState("");
+  const [interventionPhone, setInterventionPhone] = useState("");
+  const [interventionNotes, setInterventionNotes] = useState("");
+  const [interventionDiscussion, setInterventionDiscussion] = useState(false);
   const [interventionPrepared, setInterventionPrepared] = useState(false);
   const [interventionCopyNotice, setInterventionCopyNotice] = useState("");
   const [workforceBand, setWorkforceBand] = useState("51–150 employees");
@@ -97,7 +104,14 @@ export default function IntroducerWorkplaceOverview() {
     "Priority: " + interventionFocus,
     "Audience: " + interventionAudience,
     "Proposed duration: " + interventionDuration,
-    "Delivery: " + interventionFormat,
+    "Support option: " + interventionSupport,
+    "Delivery format: " + interventionFormat,
+    "Location: " + (interventionFormat === "In person" ? (interventionLocation || "To be agreed") : "Online"),
+    "Fictional buyer contact: " + (interventionContact || "Not supplied"),
+    "Fictional buyer email: " + (interventionEmail || "Not supplied"),
+    "Phone: " + (interventionPhone || "Not supplied"),
+    "Specialist discussion requested: " + (interventionDiscussion ? "Yes (demonstration only)" : "No"),
+    "Additional notes: " + interventionNotes,
     "Protected evidence context: " + String(fictionalEvidence?.snapshot?.recommendedFocus || "Evidence will guide the choice of priority."),
     "Intention: Equip participants with practical awareness, supportive conversations and achievable next steps.",
     "Review approach: Check engagement and compare future anonymous wellbeing measures to the current protected baseline.",
@@ -303,8 +317,9 @@ export default function IntroducerWorkplaceOverview() {
                     {[
                       ["Priority", interventionFocus, setInterventionFocus, ["Recovery and Resilience", "Stress and Anxiety", "Sleep and Energy", "Manager Support", "Workplace Communication"]],
                       ["Audience", interventionAudience, setInterventionAudience, ["Employees", "Managers", "Leadership Team", "Employees and Managers"]],
-                      ["Duration", interventionDuration, setInterventionDuration, ["30 minutes", "45 minutes", "60 minutes", "To be agreed"]],
-                      ["Delivery", interventionFormat, setInterventionFormat, ["Online", "In person", "Self-delivery pack"]],
+                      ["Preferred duration", interventionDuration, setInterventionDuration, ["30 minutes", "45 minutes", "60 minutes", "To be agreed"]],
+                      ["Support option", interventionSupport, setInterventionSupport, ["Self-delivery pack", "Bespoke presentation development", "Presentation development and delivery"]],
+                      ["Delivery format", interventionFormat, setInterventionFormat, ["Online", "In person"]],
                     ].map(([label, value, setter, options]) => (
                       <label key={label} style={styles.inputLabel}>{label}
                         <select style={styles.askInput} value={value}
@@ -314,7 +329,43 @@ export default function IntroducerWorkplaceOverview() {
                       </label>
                     ))}
                   </div>
-                  <button type="button" onClick={() => setInterventionPrepared(true)} style={styles.cta}>Prepare fictional intervention brief</button>
+                  <div style={styles.measureGrid}>
+                    {interventionFormat === "In person" && (
+                      <label style={styles.inputLabel}>Location (if in person)
+                        <input style={styles.askInput} maxLength={160} value={interventionLocation}
+                          onChange={(e) => { setInterventionLocation(e.target.value); setInterventionPrepared(false); }}
+                          placeholder="Fictional town, city or venue" />
+                      </label>
+                    )}
+                    <label style={styles.inputLabel}>Contact name
+                      <input style={styles.askInput} maxLength={120} value={interventionContact}
+                        onChange={(e) => { setInterventionContact(e.target.value); setInterventionPrepared(false); }}
+                        placeholder="Fictional contact only" />
+                    </label>
+                    <label style={styles.inputLabel}>Work email
+                      <input style={styles.askInput} maxLength={160} value={interventionEmail}
+                        onChange={(e) => { setInterventionEmail(e.target.value); setInterventionPrepared(false); }}
+                        placeholder="Use a fictional .example address" />
+                    </label>
+                    <label style={styles.inputLabel}>Phone number (optional)
+                      <input style={styles.askInput} maxLength={30} value={interventionPhone}
+                        onChange={(e) => { setInterventionPhone(e.target.value); setInterventionPrepared(false); }}
+                        placeholder="Fictional details only" />
+                    </label>
+                  </div>
+                  <label style={styles.inputLabel}>Additional notes
+                    <textarea style={styles.askInput} rows={3} maxLength={500} value={interventionNotes}
+                      onChange={(e) => { setInterventionNotes(e.target.value); setInterventionPrepared(false); }}
+                      placeholder="Audience, timing, tone or internal priorities (fictional only)" />
+                  </label>
+                  <label style={styles.inputLabel}>
+                    <span><input type="checkbox" checked={interventionDiscussion}
+                      onChange={(e) => { setInterventionDiscussion(e.target.checked); setInterventionPrepared(false); }} />
+                      I would like to discuss this proposal with a specialist (demonstration only)</span>
+                  </label>
+                  <button type="button" onClick={() => setInterventionPrepared(true)} style={styles.cta}>
+                    Preview Workshop Proposal — no request sent
+                  </button>
                   {interventionPrepared && (
                     <div style={styles.brief}>
                       <h3>Proposed workshop and review plan</h3>
@@ -323,7 +374,7 @@ export default function IntroducerWorkplaceOverview() {
                       {interventionCopyNotice && <p role="status">{interventionCopyNotice}</p>}
                     </div>
                   )}
-                  <p style={styles.footer}>This previews initiative planning and evidence-based follow-up. It does not create a real booking or change a production intervention record.</p>
+                  <p style={styles.footer}>This mirrors the live workshop proposal fields using fictional information. Previewing and copying do not send a real proposal, contact anybody, or change a production record.</p>
                 </div>
               )}
               {section === "pricing" && (
