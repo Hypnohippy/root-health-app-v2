@@ -5,10 +5,13 @@ import { getRootIdentity } from "../../lib/rootIdentity";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
+import { buildIllustrativeInterventionSnapshot, DEMO_SCENARIOS } from "../../lib/rootIllustrativeInterventionDemo";
 import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
   const [recommendation, setRecommendation] = useState(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoScenario, setDemoScenario] = useState("recovery");
   const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
   const [organisationName, setOrganisationName] = useState("");
   const [loadingRecommendation, setLoadingRecommendation] = useState(true);
@@ -26,6 +29,22 @@ export default function PresentationSupportPage() {
           throw new Error("Sign in as an authorised workplace administrator to request an intervention.");
         }
 
+
+        // Demonstration is strictly opt-in and illustrative, never a substitute
+        // for real workforce evidence. Never persist these records.
+        const isDemo = typeof window !== "undefined" &&
+          window.location.hostname.endsWith(".vercel.app") &&
+          new URLSearchParams(window.location.search).get("demo") === "1";
+        if (isDemo) {
+          const snapshot = buildIllustrativeInterventionSnapshot(demoScenario);
+          if (active) {
+            setDemoMode(true);
+            setRecommendation(snapshot.initiative);
+            setOrganisationName("Root Health illustrative workforce demo");
+            setSubmitted(false);
+          }
+          return;
+        }
         const orgId = membership.organisation_id;
         const [{ data: org, error: orgError },
           { data: members, error: membersError },
@@ -75,7 +94,7 @@ export default function PresentationSupportPage() {
     }
     loadRecommendation();
     return () => { active = false; };
-  }, []);
+  }, [demoScenario]);
   const [audience, setAudience] = useState("Employees");
   const [duration, setDuration] = useState("45 minutes");
   const [delivery, setDelivery] = useState("Self-delivery pack");
@@ -93,6 +112,11 @@ export default function PresentationSupportPage() {
  async function submitRequest() {
   if (!canRequestWorkshop || !contactName.trim() || !contactEmail.trim()) {
     setError("Please enter your contact name and work email.");
+    return;
+  }
+  if (demoMode) {
+    // Synthetic input must never create a live Ops lead or email notification.
+    setSubmitted(true);
     return;
   }
   setSubmitting(true);
@@ -183,6 +207,18 @@ source: "root-health-v2",
     <main style={styles.page}>
       <section style={styles.card}>
         <p style={styles.kicker}>Presentation Support</p>
+        {demoMode ? (
+          <div style={{ padding: "16px", borderRadius: "14px", background: "#FFF1C7", color: "#33260A", marginBottom: "20px" }}>
+            <strong>ILLUSTRATIVE DEMO — NOT REAL EMPLOYEE DATA</strong>
+            <p>This preview uses five synthetic employees through Root's standard recommendation engine. It does not change live assessments or send proposal requests.</p>
+            <label style={styles.label}>Demonstrate a different workforce pattern</label>
+            <select style={styles.input} value={demoScenario} onChange={(e) => setDemoScenario(e.target.value)}>
+              {Object.entries(DEMO_SCENARIOS).map(([key, scenario]) => (
+                <option key={key} value={key}>{scenario.label}</option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         {loadingRecommendation ? <p style={styles.text}>Checking your organisation's current recommendation…</p> : null}
         {recommendationError ? <p style={styles.error} role="alert">{recommendationError}</p> : null}
@@ -317,23 +353,18 @@ source: "root-health-v2",
         {submitted ? (
   <div style={styles.success}>
     <h3 style={{ marginTop: 0 }}>
-      Proposal request received ✅
+      {demoMode ? "Illustrative proposal preview ✅" : "Proposal request received ✅"}
     </h3>
 
     <p>
-      Thank you. Your request has been received and is now under review.
+      {demoMode ? "This is a simulated request. Nothing was sent or recorded in Root Health Ops." : "Thank you. Your request has been received and is now under review."}
     </p>
 
-    <p>
-      We'll assess the workforce pattern identified by Root and prepare a
-      tailored proposal based on your organisation's needs.
-    </p>
+    <p>{demoMode
+      ? `Example: ${recommendation.workshopTitle} — ${recommendation.reason}`
+      : "We'll assess the workforce pattern identified by Root and prepare a tailored proposal based on your organisation's needs."}</p>
 
-    <p>
-      <strong>Expected response:</strong>
-      <br />
-      Within 2 working days.
-    </p>
+    {!demoMode ? <p><strong>Expected response:</strong> Within 2 working days.</p> : null}
 
     <p>
       <strong>Your contact email has been recorded as:</strong>
@@ -347,7 +378,7 @@ source: "root-health-v2",
             onClick={submitRequest}
             disabled={submitting}
           >
-            {submitting ? "Submitting..." : "Submit Proposal Request"}
+            {submitting ? "Submitting..." : demoMode ? "Preview illustrative request (no send)" : "Submit Proposal Request"}
           </button>
         )}
         </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
