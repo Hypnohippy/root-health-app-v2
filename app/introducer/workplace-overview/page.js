@@ -38,7 +38,7 @@ const FEATURES = {
     points: [
       ["Select an area of need", "Use anonymous trends and organisational context to identify a suitable wellbeing priority."],
       ["Plan and communicate", "Review initiative rationale, possible support activities, and communication materials."],
-      ["Demonstration restriction", "Sending a real presentation or proposal request is disabled in this demo. The Launch Kit shows safe, fictional communication materials."],
+      ["Demonstration restriction", "Configure a fictional intervention and prepare a workshop brief, without sending real enquiries."],
     ],
     link: "/launch-kit",
     linkText: "Open the fictional Launch Kit",
@@ -50,7 +50,7 @@ const FEATURES = {
     points: [
       ["Platform coverage", "The live pricing experience explains what employers and their people receive within Root Workplace."],
       ["Commercial discussion", "Workforce size and delivery requirements shape the appropriate proposal."],
-      ["Demonstration restriction", "This preview does not show a live quote, accept payments or create employer subscriptions. Current commercial terms should be confirmed directly with Root Health."],
+      ["Demonstration restriction", "Compare published membership bands safely; no checkout or account creation is available."],
     ],
     link: "/org-insights",
     linkText: "Return to the fictional employer dashboard",
@@ -72,6 +72,57 @@ export default function IntroducerWorkplaceOverview() {
   const [learningLoading, setLearningLoading] = useState(false);
   const [learningSaving, setLearningSaving] = useState(false);
   const [learningNotice, setLearningNotice] = useState("");
+  const [fictionalEvidence, setFictionalEvidence] = useState(null);
+  const [evidenceError, setEvidenceError] = useState("");
+  const [interventionFocus, setInterventionFocus] = useState("Recovery and Resilience");
+  const [interventionAudience, setInterventionAudience] = useState("Managers");
+  const [interventionDuration, setInterventionDuration] = useState("45 minutes");
+  const [interventionFormat, setInterventionFormat] = useState("Online");
+  const [interventionPrepared, setInterventionPrepared] = useState(false);
+  const [interventionCopyNotice, setInterventionCopyNotice] = useState("");
+  const [workforceBand, setWorkforceBand] = useState("51–150 employees");
+
+  const pricingBands = [
+    { workforce: "Up to 50 employees", price: "£695", monthly: 695, description: "Complete platform for smaller organisations." },
+    { workforce: "51–150 employees", price: "£1,295", monthly: 1295, description: "Continuous support, learning and reporting for growing organisations." },
+    { workforce: "151–500 employees", price: "£2,495", monthly: 2495, description: "Wider workforce coverage and leadership intelligence." },
+    { workforce: "501–1,000 employees", price: "£4,495", monthly: 4495, description: "Multi-team and larger workforce coverage." },
+    { workforce: "More than 1,000 employees", price: "Bespoke", monthly: null, description: "Membership begins from £6,000 per month; scope is individually agreed." },
+  ];
+  const selectedPricingBand = pricingBands.find((band) => band.workforce === workforceBand) || pricingBands[1];
+  const interventionBrief = [
+    "ROOT WORKPLACE — FICTIONAL INTERVENTION PREVIEW",
+    "Employer: Northstar Studio (fictional)",
+    "Priority: " + interventionFocus,
+    "Audience: " + interventionAudience,
+    "Proposed duration: " + interventionDuration,
+    "Delivery: " + interventionFormat,
+    "Protected evidence context: " + String(fictionalEvidence?.snapshot?.recommendedFocus || "Evidence will guide the choice of priority."),
+    "Intention: Equip participants with practical awareness, supportive conversations and achievable next steps.",
+    "Review approach: Check engagement and compare future anonymous wellbeing measures to the current protected baseline.",
+    "Status: Demonstration preview only; not submitted, booked or delivered.",
+  ].join("\n");
+
+  async function loadInterventionEvidence(organisationId) {
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/organisation/insights?organisationId=" + encodeURIComponent(organisationId), {
+        cache: "no-store", headers: { Authorization: "Bearer " + session.access_token },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.organisationId !== organisationId || !result.snapshot) throw new Error("Fictional insights are unavailable.");
+      setFictionalEvidence(result);
+    } catch (error) { setEvidenceError(error?.message || "Fictional insights are unavailable."); }
+  }
+
+  async function copyInterventionBrief() {
+    try {
+      await navigator.clipboard.writeText(interventionBrief);
+      setInterventionCopyNotice("Fictional brief copied. No external request has been submitted.");
+    } catch { setInterventionCopyNotice("Copy was unavailable; select the preview text manually."); }
+  }
+
 
   async function loadLearning() {
     setLearningLoading(true);
@@ -149,6 +200,8 @@ export default function IntroducerWorkplaceOverview() {
           identity?.capabilities?.canUseWorkplace === true;
         setStatus(accepted ? "authorised" : "denied");
         if (accepted && requested === "organisation-learning") loadLearning();
+        if (accepted && requested === "interventions" && identity?.introducerDemo?.organisationId)
+          loadInterventionEvidence(identity.introducerDemo.organisationId);
       }
     }).catch(() => { if (!cancelled) setStatus("denied"); });
     return () => { cancelled = true; };
