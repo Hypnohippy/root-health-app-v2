@@ -50,6 +50,20 @@ export async function POST(request) {
          assertion.customerSupabaseProjectRef!==INTRODUCER_PREVIEW_SUPABASE_REF) {
         return reply({error:"Signed activation destination does not match the isolated Introducer project."},403);
       }
+      // A replacement may reuse ONLY the same verified invitation identity,
+      // with the exact Root-signed introducer and email, no grant, and expired state.
+      if(assertion.replacement===true && existing) {
+        const eligible=["sent","delivery_uncertain","link_prepared"].includes(existing.state) &&
+          !existing.access_grant_id && Date.parse(existing.activation_expires_at || "")<=Date.now() &&
+          existing.contact_email?.toLowerCase()===assertion.recipientEmail.toLowerCase();
+        if(!eligible || !existing.user_id) return reply({code:"onboarding_exists",error:"Existing invitation requires review before replacement."},409);
+        const {data:known,error:knownError}=await db.auth.admin.getUserById(existing.user_id);
+        if(knownError || known?.user?.email?.toLowerCase()!==assertion.recipientEmail.toLowerCase() ||
+           known.user.user_metadata?.professional_introducer_invite!==true ||
+           known.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
+          return reply({code:"existing_account",error:"Existing Preview identity is not verified for this introducer."},409);
+        return reply({eligible:true,existingInvitedUser:true,verified:!!known.user.email_confirmed_at});
+      }
       if(existing) return reply({code:"onboarding_exists",error:"Introducer onboarding already exists in Preview."},409);
       for(let page=1;page<=50;page++) {
         const {data:users,error:userError}=await db.auth.admin.listUsers({page,perPage:1000});
