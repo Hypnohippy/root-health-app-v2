@@ -610,6 +610,51 @@ export default function OrganisationLearningPage() {
     error: authError,
   } = await supabase.auth.getUser();
 
+  // The actual live Organisation Learning experience is shared with the
+  // fictional introducer environment. Only its data adapter changes.
+  // Never query customer memberships or perform organisation onboarding here.
+  const verifiedIdentity = await getRootIdentity();
+  if (verifiedIdentity?.introducerDemo?.enabled === true &&
+      verifiedIdentity?.capabilities?.canUseWorkplace === true &&
+      verifiedIdentity.introducerDemo.organisationId ===
+        verifiedIdentity.workplace?.activeOrganisation?.organisation_id) {
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token || !user?.id) throw new Error("Please sign in again.");
+      const response = await fetch("/api/introducer/organisation-learning", {
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + session.access_token },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.organisationId !== verifiedIdentity.introducerDemo.organisationId ||
+          result.fictional !== true || !Array.isArray(result.reviews)) {
+        throw new Error(result.error || "Fictional organisation learning is unavailable.");
+      }
+      const reviews = result.reviews;
+      setMembership({
+        ...verifiedIdentity.workplace.activeOrganisation,
+        user_id: user.id,
+      });
+      setOrganisation({
+        id: result.organisationId,
+        name: verifiedIdentity.introducerDemo.organisationName,
+        status: "demo",
+      });
+      setIsOnboarding(false);
+      setRequiresPassword(false);
+      setReviewHistory(reviews);
+      setPreviousReview(reviews[0] || null);
+      if (reviews[0]?.watch_items?.length) setSelectedWatchItems(reviews[0].watch_items);
+      setLoading(false);
+      return;
+    } catch (error) {
+      setErrorMessage(error?.message || "Fictional reviews could not be loaded.");
+      setIsOnboarding(false);
+      setLoading(false);
+      return;
+    }
+  }
+
   /*
  * ==========================================================
  * SECURE WORKPLACE SETUP
@@ -2363,14 +2408,69 @@ if (secureSetupToken) {
       confidence_label: confidence.label,
     };
 
-    const { data, error } = await supabase
-      .from("organisation_learning_reviews")
-      .insert(payload)
-      .select("*")
-      .single();
+    // In the introducer deployment, the server owns organisation identity,
+    // review author, persistence, and scope. The live form/calculations remain.
+    const demoIdentity = await getRootIdentity();
+    let data = null;
+    let error = null;
+    if (demoIdentity?.introducerDemo?.enabled === true &&
+        membership?.isIntroducerDemo === true &&
+        demoIdentity.introducerDemo.organisationId === membership.organisation_id) {
+      try {
+        const session = (await supabase.auth.getSession()).data.session;
+        if (!session?.access_token) throw new Error("Please sign in again.");
+        const response = await fetch("/api/introducer/organisation-learning", {
+          method: "POST",
+          cache: "no-store",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + session.access_token,
+          },
+          body: JSON.stringify({
+            sickness_days: payload.sickness_days,
+            turnover: payload.turnover,
+            agency_spend: payload.agency_spend,
+            overtime_hours: payload.overtime_hours,
+            vacancies: payload.vacancies,
+            business_events: payload.business_events,
+            business_event_notes: payload.business_event_notes,
+            initiatives: payload.initiatives,
+            initiative_notes: payload.initiative_notes,
+            watch_items: payload.watch_items,
+          }),
+        });
+        const saved = await response.json().catch(() => ({}));
+        if (!response.ok || saved.saved !== true || !saved.review?.id) {
+          throw new Error(saved.error || "Could not save the fictional review.");
+        }
+        // Verify readback; a success response without actual persistence is
+        // not an acceptable demonstration of the live review workflow.
+        const check = await fetch("/api/introducer/organisation-learning", {
+          cache: "no-store",
+          headers: { Authorization: "Bearer " + session.access_token },
+        });
+        const readback = await check.json().catch(() => ({}));
+        if (!check.ok || !Array.isArray(readback.reviews) ||
+            !readback.reviews.some((entry) => entry.id === saved.review.id)) {
+          throw new Error("Review was submitted but could not be verified in the fictional history.");
+        }
+        data = readback.reviews.find((entry) => entry.id === saved.review.id);
+        setReviewHistory(readback.reviews);
+      } catch (cause) {
+        error = cause instanceof Error ? cause : new Error("Fictional review save failed.");
+      }
+    } else {
+      const result = await supabase
+        .from("organisation_learning_reviews")
+        .insert(payload)
+        .select("*")
+        .single();
+      data = result.data;
+      error = result.error;
+    }
 
     if (error) {
-      console.error("Organisation review save error:", error);
+      console.error("Organisation review save error:", error?.name || "save_failed");
 
       setErrorMessage(
         "Root could not save this review. Please check that the organisation_learning_reviews table has been created."
@@ -2381,7 +2481,7 @@ if (secureSetupToken) {
     }
 
     setPreviousReview(data);
-    setReviewHistory((current) => [data, ...current]);
+    if (!membership?.isIntroducerDemo) setReviewHistory((current) => [data, ...current]);
 
     setMeasures(EMPTY_MEASURES);
     setSelectedEvents([]);
@@ -2428,7 +2528,7 @@ window.scrollTo({
           <header className="hero">
             <RootEnso size={92} />
 
-            <p className="kicker">Root Health</p>
+            <p className="kicker">Root Health{membership?.isIntroducerDemo ? " · Fictional Employer Preview" : ""}</p>
 
             <h1>
   {isOnboarding
