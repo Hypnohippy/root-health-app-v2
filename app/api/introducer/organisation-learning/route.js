@@ -48,6 +48,7 @@ export async function GET(request) {
   const { data, error } = await access.admin.from("organisation_learning_reviews")
     .select("id,review_date,sickness_days,turnover,agency_spend,overtime_hours,vacancies,business_events,business_event_notes,initiatives,initiative_notes,watch_items,created_at")
     .eq("organisation_id", access.grant.demoOrganisationId)
+    .eq("created_by", access.userId)
     .order("created_at", { ascending: false }).limit(12);
   if (error) return json({ error: "Fictional review history is temporarily unavailable." }, 503);
   return json({ organisationId: access.grant.demoOrganisationId, reviews: data || [], fictional: true });
