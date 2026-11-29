@@ -101,6 +101,7 @@ export async function POST(request) {
       // Persist the replacement intent before invalidating the prior unconfirmed
       // identity. A retry with this same signed request resumes safely.
       let replacementUserId=existing?.user_id || null;
+      let preserveVerifiedIdentity=false;
       if(body.action==="replace" && existing && !replacementRetry) {
         const replacementValues={commercial_introducer_id:assertion.introducerId,activation_request_id:assertion.requestId,
           assertion_jti:assertion.requestId,signed_assertion:bearer,activation_link_ciphertext:null,
@@ -118,20 +119,29 @@ export async function POST(request) {
       if(body.action==="replace" && replacementUserId) {
         const {data:userData,error:userError}=await db.auth.admin.getUserById(replacementUserId);
         if(!userError && userData?.user) {
-          if(userData.user.email?.toLowerCase()!==existing.contact_email || userData.user.email_confirmed_at ||
-             userData.user.user_metadata?.professional_introducer_invite!==true || userData.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
+          if(userData.user.email?.toLowerCase()!==existing.contact_email ||
+             userData.user.user_metadata?.professional_introducer_invite!==true ||
+             userData.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
             return reply({error:"The previous invited identity cannot be safely replaced."},409);
-          const {error:deleteError}=await db.auth.admin.deleteUser(replacementUserId,false);
-          if(deleteError) return reply({error:"Replacement intent is saved; removal of the expired unconfirmed identity will retry safely."},503);
+          if(userData.user.email_confirmed_at) {
+            // Verified user is NEVER deleted. Reissue recovery for this exact
+            // pre-existing identity instead of inviting a duplicate.
+            preserveVerifiedIdentity=true;
+          } else {
+            const {error:deleteError}=await db.auth.admin.deleteUser(replacementUserId,false);
+            if(deleteError) return reply({error:"Replacement intent is saved; removal of the expired unconfirmed identity will retry safely."},503);
+          }
         } else {
           const {data:page,error:listError}=await db.auth.admin.listUsers({page:1,perPage:1000});
           if(listError || page?.users?.some(user=>user.id===replacementUserId || user.email?.toLowerCase()===existing.contact_email))
             return reply({error:"Replacement identity state is ambiguous; Root review is required."},503);
         }
-        replacementUserId=null;
-        await db.from("professional_introducer_onboarding").update({user_id:null,updated_at:new Date().toISOString()})
-          .eq("id",existing.id).eq("state","replacement_pending");
-        existing.user_id=null;
+        if(!preserveVerifiedIdentity) {
+          replacementUserId=null;
+          await db.from("professional_introducer_onboarding").update({user_id:null,updated_at:new Date().toISOString()})
+            .eq("id",existing.id).eq("state","replacement_pending");
+          existing.user_id=null;
+        }
       }
       let row=existing;
       let actionLink=null;
