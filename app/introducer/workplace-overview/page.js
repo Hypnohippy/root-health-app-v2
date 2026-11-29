@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
 import { getRootIdentity } from "../../../lib/rootIdentity";
+import { supabase } from "../../../lib/supabase";
 
 const FEATURES = {
   "organisation-learning": {
@@ -21,11 +22,11 @@ const FEATURES = {
   "ask-root": {
     heading: "Ask Root",
     eyebrow: "Workplace evidence and questions",
-    lead: "The complete Workplace experience includes an AI-assisted conversation that helps HR teams explore aggregate trends, leadership questions and intervention possibilities.",
+    lead: "Ask real questions about Northstar Studio’s fictional workforce trends, privacy-protected evidence and practical next steps.",
     points: [
       ["Questions in context", "Ask about patterns in anonymous workforce wellbeing information and how these relate to business measures."],
       ["Responsible interpretation", "Understand evidence gaps and distinguish measured changes from possible explanations."],
-      ["Demonstration restriction", "Live Workplace Ask Root is paused in the Introducer Preview until its separate AI requests are included in the shared demonstration budget. This overview makes no AI calls."],
+      ["Demonstration restriction", "Text questions use the same £10 monthly AI reservation allowance as Voice Coach and Playbook. No employee records or private reflections are transmitted."],
     ],
     link: "/executive-review",
     linkText: "Explore the fictional Executive Review",
@@ -59,6 +60,38 @@ const FEATURES = {
 export default function IntroducerWorkplaceOverview() {
   const [status, setStatus] = useState("checking");
   const [section, setSection] = useState("organisation-learning");
+  const [question, setQuestion] = useState("");
+  const [conversation, setConversation] = useState([]);
+  const [asking, setAsking] = useState(false);
+  const [askError, setAskError] = useState("");
+
+  async function askRoot(event) {
+    event.preventDefault();
+    const clean = question.trim();
+    if (clean.length < 2 || clean.length > 1000 || asking) return;
+    setAsking(true);
+    setAskError("");
+    try {
+      const sessionResult = await supabase.auth.getSession();
+      const accessToken = sessionResult.data.session?.access_token;
+      if (!accessToken) throw new Error("Please sign in again to continue.");
+      const response = await fetch("/api/introducer/workplace-ask-root", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+        cache: "no-store",
+        body: JSON.stringify({ question: clean, history: conversation.slice(-6) }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result?.answer) throw new Error(result?.error || "Ask Root couldn't answer that question.");
+      setConversation((previous) => [...previous, { role: "user", content: clean }, { role: "assistant", content: result.answer }].slice(-12));
+      setQuestion("");
+    } catch (error) {
+      setAskError(error?.message || "Ask Root is temporarily unavailable.");
+    } finally {
+      setAsking(false);
+    }
+  }
+
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("section");
@@ -111,9 +144,35 @@ export default function IntroducerWorkplaceOverview() {
                   <p>{detail}</p>
                 </div>
               ))}
+              {section === "ask-root" && (
+                <div style={styles.askPanel}>
+                  <h2 style={styles.smallTitle}>Ask Root about Northstar Studio</h2>
+                  <p>Real AI answers grounded in privacy-protected fictional employer aggregates. Each request reserves an estimated 30p from the shared budget.</p>
+                  <div aria-live="polite" style={styles.dialogue}>
+                    {conversation.length === 0 ? <p>Try asking: “What does our stress trend show, and what should HR consider next?”</p>
+                    : conversation.map((turn, index) => (
+                      <div key={index} style={{ ...styles.bubble, ...(turn.role === "assistant" ? styles.rootBubble : {}) }}>
+                        <strong>{turn.role === "user" ? "You" : "Root"}</strong>
+                        <p style={{whiteSpace: "pre-wrap", lineHeight: 1.65}}>{turn.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={askRoot} style={styles.askForm}>
+                    <label htmlFor="workplace-ask-root">Your question</label>
+                    <textarea id="workplace-ask-root" value={question} onChange={(e) => setQuestion(e.target.value)}
+                      maxLength={1000} rows={3} style={styles.askInput} disabled={asking}
+                      placeholder="What are the strongest signs of improvement, and what remains uncertain?" />
+                    <button type="submit" disabled={asking || question.trim().length < 2} style={styles.cta}>
+                      {asking ? "Root is reviewing the evidence…" : "Ask Root"}
+                    </button>
+                  </form>
+                  {askError && <p role="alert" style={styles.error}>{askError}</p>}
+                  <p style={styles.footer}>AI-generated illustrations, not clinical advice or proof of causation. Privacy thresholds and limits remain enforced.</p>
+                </div>
+              )}
               <a style={styles.cta} href={feature.link}>{feature.linkText}</a>
             </section>
-            <p style={styles.footer}>This is an explanatory demonstration view, not the live management screen. No real employer data, subscriptions, outreach or unbudgeted AI requests are accessible here.</p>
+            <p style={styles.footer}>This is a fictional-employer demonstration. Organisation Learning, Interventions and Pricing remain read-only pending functional parity work. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
           </>
         )}
       </div>
@@ -136,4 +195,11 @@ const styles = {
   smallTitle: { fontSize: 21, fontFamily: "Georgia,serif", margin: "3px 0 7px" },
   cta: { display: "inline-block", marginTop: 24, padding: "14px 22px", background: "#243d2b", color: "white", fontWeight: 700, textDecoration: "none", borderRadius: 40 },
   footer: { padding: "12px 8px", fontSize: 13, lineHeight: 1.7, color: "#394d3e" },
+  askPanel: { padding: 24, marginTop: 22, borderRadius: 22, background: "rgba(246,250,242,.85)", border: "1px solid rgba(58,85,58,.15)" },
+  dialogue: { display: "grid", gap: 12, margin: "20px 0", maxHeight: 540, overflowY: "auto" },
+  bubble: { padding: "14px 18px", background: "#ffffff", borderRadius: 18, border: "1px solid rgba(58,85,58,.13)" },
+  rootBubble: { background: "#eaf0e8" },
+  askForm: { display: "grid", gap: 10 },
+  askInput: { font: "inherit", padding: 14, borderRadius: 14, border: "1px solid #aeb8a9", color: "#25251e", background: "#fff", minWidth: 0 },
+  error: { color: "#923126", fontWeight: 700 },
 };
