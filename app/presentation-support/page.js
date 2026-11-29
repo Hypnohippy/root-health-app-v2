@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 import { isIntroducerDeployment } from "../../lib/introducerRestrictedActions.server.js";
+// The deployment identity is a runtime guarantee, not a build-time assumption.
+export const dynamic = "force-dynamic";
+
 import LegacyPresentationSupport from "../../components/LegacyPresentationSupport.js";
 
 // The isolated introducer deployment always uses the interactive fictional
