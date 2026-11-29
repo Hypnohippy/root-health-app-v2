@@ -2442,6 +2442,16 @@ if (secureSetupToken) {
           throw new Error("Review was submitted but could not be verified in the fictional history.");
         }
         data = readback.reviews.find((entry) => entry.id === saved.review.id);
+        // Verify the exact selected values, not just that a row was inserted.
+        // This catches silent server-side truncation of the ten watch options.
+        const sameChoices = (actual, chosen) =>
+          Array.isArray(actual) && actual.length === chosen.length &&
+          chosen.every((item) => actual.includes(item));
+        if (!sameChoices(data?.watch_items, selectedWatchItems) ||
+            !sameChoices(data?.initiatives, selectedInitiatives) ||
+            !sameChoices(data?.business_events, selectedEvents)) {
+          throw new Error("The saved review did not retain all your choices. Nothing has been marked complete.");
+        }
         setReviewHistory(readback.reviews);
       } catch (cause) {
         error = cause instanceof Error ? cause : new Error("Fictional review save failed.");
