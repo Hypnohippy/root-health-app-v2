@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import {
   createContext,
   useContext,
@@ -16,6 +18,8 @@ import {
 const RootContext = createContext(null);
 
 export function RootProvider({ children }) {
+  const pathname = usePathname();
+  const isPasswordCallback = pathname === "/reset-password";
   const [identity, setIdentity] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -37,18 +41,27 @@ export function RootProvider({ children }) {
   }
 
   useEffect(() => {
+    let active = true;
+    if (isPasswordCallback) {
+      // Do not initialise Supabase in the global provider before the reset
+      // page can read its one-time hash. Supabase consumes the callback URL
+      // during getSession(), even if no user identity is available yet.
+      setIdentity(null);
+      setLoading(false);
+      return () => { active = false; };
+    }
+
     async function initialise() {
       const stored = getStoredRootIdentity();
-
-      if (stored) {
-        setIdentity(stored);
-      }
-
+      if (active && stored) setIdentity(stored);
+      // The public reset-password route is the only one that deliberately
+      // defers identity discovery; other routes retain the normal flow.
       await refreshIdentity();
     }
 
-    initialise();
-  }, []);
+    void initialise();
+    return () => { active = false; };
+  }, [isPasswordCallback]);
 
   const value = {
     loading,
