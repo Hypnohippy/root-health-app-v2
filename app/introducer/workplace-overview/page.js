@@ -5,6 +5,7 @@ import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
 import { getRootIdentity } from "../../../lib/rootIdentity";
 import { supabase } from "../../../lib/supabase";
+import IntroducerWorkplaceActions from "../../../components/IntroducerWorkplaceActions";
 
 const FEATURES = {
   "organisation-learning": {
@@ -366,6 +367,11 @@ export default function IntroducerWorkplaceOverview() {
                       {asking ? "Root is reviewing the evidence…" : "Ask Root"}
                     </button>
                   </form>
+                  {conversation.length>=2 && conversation[conversation.length-1]?.role==="assistant" &&
+                    <IntroducerWorkplaceActions
+                      answer={conversation[conversation.length-1].content}
+                      question={conversation[conversation.length-2]?.content || ""}
+                    />}
                   {askError && <p role="alert" style={styles.error}>{askError}</p>}
                   <p style={styles.footer}>AI-generated illustrations, not clinical advice or proof of causation. Privacy thresholds and limits remain enforced.</p>
                 </div>
