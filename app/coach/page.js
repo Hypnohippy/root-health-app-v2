@@ -1311,7 +1311,12 @@ if (message.type === "error") {
   }
 };
 
-const stopVoiceSession = () => {
+const stopVoiceSession = async () => {
+  // Preserve the verified reservation credentials before clearing local state.
+  // Closing a browser WebRTC peer alone does not release the provider call.
+  const endingReservationId = voiceReservationRef.current;
+  const endingAccessToken = voiceAccessTokenRef.current;
+  setVoiceTimeNotice(endingReservationId ? "Ending your previous Root Voice session…" : "");
   clearTimeout(voiceExpiryTimerRef.current);
   clearTimeout(voicePlannedTimerRef.current);
   clearTimeout(voiceWarningTimerRef.current);
@@ -1349,6 +1354,21 @@ setVoiceEnergy(0);
   dataChannelRef.current = null;
   peerConnectionRef.current = null;
   audioElementRef.current = null;
+  if (identity?.introducerDemo?.enabled === true && endingReservationId && endingAccessToken) {
+    try {
+      const result = await fetch("/api/introducer/voice-session/end", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${endingAccessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ reservationId: endingReservationId }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!result.ok) throw new Error("The previous Voice session is still closing. Please try again after the server confirms the end.");
+      setVoiceTimeNotice("");
+    } catch (error) {
+      setVoiceTimeNotice(error?.message || "The Voice session could not be confirmed as ended.");
+    }
+  }
   setVoiceState("ready");
 };
   const latestSignal = history[0]?.signal || "No recent signal yet";
