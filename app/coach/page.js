@@ -1254,22 +1254,31 @@ if (message.type === "error") {
     }
    
 
-    const introMessage = identity?.introducerDemo?.enabled === true && error?.message
-      ? error.message
-      : "I couldn’t start voice mode yet. Check microphone permissions and the realtime session route.";
     setMessages((prev) => [
       ...prev,
       {
         role: "coach",
-        content:
-          "Voice session started. You can speak naturally — Root Voice is listening.",
+        content: "Voice session started. You can speak naturally — Root Voice is listening.",
       },
     ]);
   } catch (error) {
     console.error("VOICE SESSION ERROR:", error);
-
+    const introMessage = identity?.introducerDemo?.enabled === true && error?.message
+      ? error.message
+      : "I couldn’t start voice mode yet. Check microphone permissions and the realtime session route.";
+    setVoiceTimeNotice(introMessage);
     setVoiceState("ready");
-
+    try {
+      dataChannelRef.current?.close();
+      peerConnectionRef.current?.getSenders()?.forEach((sender) => sender.track?.stop());
+      peerConnectionRef.current?.close();
+      if (audioElementRef.current) audioElementRef.current.srcObject = null;
+    } catch (cleanupError) {
+      console.warn("Root Voice cleanup failed:", cleanupError);
+    }
+    dataChannelRef.current = null;
+    peerConnectionRef.current = null;
+    audioElementRef.current = null;
     setMessages((prev) => [
       ...prev,
       {
