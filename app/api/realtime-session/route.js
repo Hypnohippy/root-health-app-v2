@@ -476,12 +476,17 @@ Sound like a calm, emotionally regulated human being.
         // independent one-minute server termination worker instead.
        audio: {
   input: {
+  // Preview-only background voice suppression. 'far_field' is intended
+  // for built-in laptop and room microphones; normal Root stays unchanged.
+  ...(access.mode === "introducer" ? {
+    noise_reduction: { type: "far_field", strength: 1 },
+  } : {}),
   transcription: {
     model: "gpt-4o-mini-transcribe",
   },
  turn_detection: {
   type: "server_vad",
-  threshold: 0.82,
+  threshold: access.mode === "introducer" ? 0.9 : 0.82,
   prefix_padding_ms: 900,
   silence_duration_ms: 3200,
   create_response: false,

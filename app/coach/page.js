@@ -738,7 +738,11 @@ const startVoiceSession = async () => {
     }
     let microphoneTimedOut = false;
     let microphoneTimer;
-    const microphoneRequest = navigator.mediaDevices.getUserMedia({ audio: true })
+    const microphoneRequest = navigator.mediaDevices.getUserMedia({
+      audio: identity?.introducerDemo?.enabled === true
+        ? { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+        : true,
+    })
       .then((stream) => {
         if (microphoneTimedOut) {
           stream.getTracks().forEach((track) => track.stop());
@@ -961,7 +965,9 @@ dc.onmessage = async (event) => {
 }
 
     if (message.type === "input_audio_buffer.speech_started") {
-      setVoiceState("listening");
+      // A distant voice can trigger VAD while Root is still speaking.
+      // Keep the visual state on speaking until the current response ends.
+      if (!voiceResponseInProgressRef.current) setVoiceState("listening");
     }
 
     if (message.type === "response.audio.delta") {
