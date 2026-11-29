@@ -11,6 +11,11 @@ export default function IntroducerVoiceBudgetPage() {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [newBudget, setNewBudget] = useState("");
+  const [selectedGrant, setSelectedGrant] = useState("");
+  const [individualSessions, setIndividualSessions] = useState("3");
 
   useEffect(() => {
     let active = true;
@@ -36,6 +41,29 @@ export default function IntroducerVoiceBudgetPage() {
     return () => { active = false; };
   }, []);
 
+  async function savePatch(endpoint, payload) {
+    setSaving(true); setNotice("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data?.session?.access_token) throw new Error("Admin sign-in required.");
+      const response = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "The change could not be verified.");
+      const refresh = await fetch("/api/introducer/root-voice-usage", {
+        cache: "no-store", headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+      const reportBody = await refresh.json().catch(() => ({}));
+      if (!refresh.ok) throw new Error("Change saved, but updated report could not be verified.");
+      setReport(reportBody);
+      setNotice("Saved and verified in the isolated Introducer Preview.");
+    } catch (e) { setNotice(e?.message || "Change not saved."); }
+    finally { setSaving(false); }
+  }
+
   return (
     <main style={{ maxWidth: 980, margin: "48px auto", padding: 24, color: "#24251f", fontFamily: "Arial, sans-serif" }}>
       <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase" }}>Root only · isolated introducer Preview</p>
@@ -55,6 +83,40 @@ export default function IntroducerVoiceBudgetPage() {
           </section>
           <p>FX basis: {report.policy.usd_per_gbp ? `${report.policy.usd_per_gbp} USD per GBP` : "not configured"} · {report.policy.fx_period || "no current month"} · {report.policy.fx_source || "source not set"} · {report.policy.fx_safety_margin_percent}% reservation margin.</p>
           <p>Voice is {report.policy.enabled && report.policy.server_termination_ready ? "policy enabled" : "disabled"}. Reservations are estimates. They do not guarantee a hard £10 provider-billing cap; reconcile against the provider invoice.</p>
+          <section style={{ border: "1px solid #d5d9cd", borderRadius: 16, padding: 18, marginBottom: 24 }}>
+            <h2>Root-controlled allocations</h2>
+            <p>Changes apply only to this isolated Preview. Raising an individual's session allowance never raises the shared monthly ceiling automatically. Voice remains off until the provider and termination worker pass acceptance.</p>
+            <label htmlFor="voice-month-budget">Shared monthly estimated budget (£)</label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0 24px" }}>
+              <input id="voice-month-budget" type="number" step="1" min="0" max="1000"
+                value={newBudget} placeholder={String(report.policy.monthly_budget_gbp)}
+                onChange={(event) => setNewBudget(event.target.value)} />
+              <button disabled={saving || !newBudget || !Number.isFinite(Number(newBudget)) || Number(newBudget) < 0 || Number(newBudget) > 1000}
+                onClick={() => savePatch("/api/introducer/root-voice-usage", { monthlyBudgetGbp: Number(newBudget) })}>
+                Save revised ceiling
+              </button>
+            </div>
+            <label htmlFor="voice-introducer">Verified introducer grant</label>
+            <select id="voice-introducer" value={selectedGrant} onChange={(event) => setSelectedGrant(event.target.value)}
+              style={{ display: "block", maxWidth: "100%", margin: "8px 0 12px" }}>
+              <option value="">Select an active grant</option>
+              {(report.allocations || []).map((row) => <option key={row.grantId} value={row.grantId}>
+                {row.userId} · {row.enabled ? "Voice approved" : "Voice not approved"} · {row.grantId}
+              </option>)}
+            </select>
+            <label htmlFor="voice-daily-sessions">Allowed sessions per 24 hours (0–25)</label>
+            <input id="voice-daily-sessions" type="number" min="0" max="25" step="1"
+              style={{ display: "block", margin: "8px 0 12px" }}
+              value={individualSessions} onChange={(event) => setIndividualSessions(event.target.value)} />
+            <button disabled={saving || !selectedGrant || !/^\\d+$/.test(individualSessions) || Number(individualSessions) > 25}
+              onClick={() => {
+                const grant = (report.allocations || []).find((row) => row.grantId === selectedGrant);
+                if (grant) void savePatch("/api/introducer/voice-allocation", {
+                  userId: grant.userId, grantId: grant.grantId, sessionsPer24h: Number(individualSessions),
+                });
+              }}>Save individual session allowance</button>
+            {notice && <p role="status">{notice}</p>}
+          </section>
           <h2>Per-introducer reservations</h2>
           {report.perIntroducer.length ? <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr><th align="left">User</th><th align="left">Grant</th><th align="right">Starts</th><th align="right">Reserved GBP</th><th align="right">Active</th><th align="right">Termination pending</th></tr></thead><tbody>{report.perIntroducer.map((row) => <tr key={`${row.userId}:${row.grantId}`}><td>{row.userId}</td><td>{row.grantId || "revoked/deleted"}</td><td align="right">{row.sessionStarts}</td><td align="right">{money(row.estimatedReservedCostGbp)}</td><td align="right">{row.activeLeases}</td><td align="right">{row.terminationPending + row.untrackedCallIdPending}</td></tr>)}</tbody></table></div> : <p>No session reservations this month.</p>}
           <h2>Denial reasons</h2>
