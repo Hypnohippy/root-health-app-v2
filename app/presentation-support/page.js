@@ -1,9 +1,82 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getRootIdentity } from "../../lib/rootIdentity";
+import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
+import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
+import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
 import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
+  const [recommendation, setRecommendation] = useState(null);
+  const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
+  const [organisationName, setOrganisationName] = useState("");
+  const [loadingRecommendation, setLoadingRecommendation] = useState(true);
+  const [recommendationError, setRecommendationError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadRecommendation() {
+      try {
+        const identity = await getRootIdentity();
+        const membership = identity?.workplace?.activeOrganisation;
+        if (!identity?.capabilities?.canUseWorkplace ||
+            !membership?.organisation_id ||
+            !["hr_admin", "organisation_admin"].includes(membership.role)) {
+          throw new Error("Sign in as an authorised workplace administrator to request an intervention.");
+        }
+
+
+        const orgId = membership.organisation_id;
+        const [{ data: org, error: orgError },
+          { data: members, error: membersError },
+          { data: assessments, error: assessmentsError },
+          { data: mindEntries, error: mindError },
+          { data: journalEntries, error: journalError },
+          { data: voiceSessions, error: voiceError },
+          reviewsResult] = await Promise.all([
+          supabase.from("organisations").select("*").eq("id", orgId).maybeSingle(),
+          supabase.from("organisation_members").select("*").eq("organisation_id", orgId),
+          supabase.from("wellbeing_assessments")
+            .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
+            .eq("organisation_id", orgId).order("created_at", { ascending: true }),
+          supabase.from("mind_entries").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
+          supabase.from("journal_entries").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
+          supabase.from("voice_sessions").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
+          latestOrganisationReviews(supabase, orgId),
+        ]);
+        if (orgError || !org || membersError || assessmentsError || mindError ||
+            journalError || voiceError || reviewsResult.error) {
+          throw new Error("Root could not verify the current workforce recommendation. Please try again.");
+        }
+        const organisation = await withWorkforceContext(supabase, org);
+        const snapshot = buildOrganisationSnapshot({
+          organisation,
+          members: members || [],
+          assessments: assessments || [],
+          mindEntries: mindEntries || [],
+          journalEntries: journalEntries || [],
+          voiceSessions: voiceSessions || [],
+          organisationReviews: reviewsResult.data || [],
+        });
+        if (!snapshot?.initiative?.key || !snapshot.initiative.workshopTitle) {
+          throw new Error("Root has not established a workshop recommendation yet.");
+        }
+        if (active) {
+          // The URL is navigation context, never evidence or authority. Recompute
+          // from the active organisation and show the CURRENT recommendation.
+          setRecommendation(snapshot.initiative);
+          setOrganisationName(org.name || "");
+        }
+      } catch (error) {
+        if (active) setRecommendationError(error?.message || "Recommendation unavailable.");
+      } finally {
+        if (active) setLoadingRecommendation(false);
+      }
+    }
+    loadRecommendation();
+    return () => { active = false; };
+  }, []);
   const [audience, setAudience] = useState("Employees");
   const [duration, setDuration] = useState("45 minutes");
   const [delivery, setDelivery] = useState("Self-delivery pack");
@@ -19,6 +92,10 @@ export default function PresentationSupportPage() {
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
 
  async function submitRequest() {
+  if (!canRequestWorkshop || !contactName.trim() || !contactEmail.trim()) {
+    setError("Please enter your contact name and work email.");
+    return;
+  }
   setSubmitting(true);
   setError("");
 
@@ -31,8 +108,14 @@ export default function PresentationSupportPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          initiative: "Recovery Reset Month",
-          workshop_title: "Recovery & Resilience Workshop",
+          initiative: recommendation.title,
+          initiative_key: recommendation.key,
+          workshop_title: recommendation.workshopTitle,
+          recommendation_reason: recommendation.reason,
+          recommendation_description: recommendation.workshopDescription,
+          expected_outcome: recommendation.expectedOutcome,
+          desired_outcomes: recommendation.expectedOutcome,
+          client_organisation: organisationName,
           audience,
           duration,
           delivery_preference: delivery,
@@ -75,8 +158,13 @@ source: "root-health-v2",
     contact_name: contactName,
     contact_email: contactEmail,
     contact_phone: contactPhone,
-    initiative: "Recovery Reset Month",
-    workshop: "Recovery & Resilience Workshop",
+    initiative: recommendation.title,
+    initiative_key: recommendation.key,
+    workshop: recommendation.workshopTitle,
+    recommendation_reason: recommendation.reason,
+    expected_outcome: recommendation.expectedOutcome,
+    desired_outcomes: recommendation.expectedOutcome,
+    client_organisation: organisationName,
     audience,
     duration,
     support_option: delivery,
@@ -98,24 +186,25 @@ source: "root-health-v2",
     <main style={styles.page}>
       <section style={styles.card}>
         <p style={styles.kicker}>Presentation Support</p>
-
-        <h1 style={styles.title}>Recovery & Resilience Workshop</h1>
+        {loadingRecommendation ? <p style={styles.text}>Checking your organisation's current recommendation…</p> : null}
+        {recommendationError ? <p style={styles.error} role="alert">{recommendationError}</p> : null}
+        {recommendation ? <>
+        <h1 style={styles.title}>{recommendation.workshopTitle}</h1>
 
         <p style={styles.text}>
-          Root has recommended this workshop because workforce data suggests
-          recovery difficulty and burnout remain elevated despite improving
-          stress levels.
+          {recommendation.introduction}
+        </p>
+        <p style={styles.text}>
+          <strong>Why Root recommended this:</strong> {recommendation.reason}
         </p>
 
         <h2 style={styles.heading}>Expected Outcomes</h2>
 
         <ul style={styles.list}>
-          <li>Improved recovery awareness</li>
-          <li>Reduced burnout risk</li>
-          <li>Greater workforce resilience</li>
-          <li>Improved support engagement</li>
+          <li>{recommendation.expectedOutcome}</li>
         </ul>
 
+        {canRequestWorkshop ? <>
         <h2 style={styles.heading}>Request Workshop Proposal</h2>
 
         <p style={styles.text}>
@@ -237,16 +326,9 @@ source: "root-health-v2",
       Thank you. Your request has been received and is now under review.
     </p>
 
-    <p>
-      We'll assess the workforce pattern identified by Root and prepare a
-      tailored proposal based on your organisation's needs.
-    </p>
+    <p>We'll assess the workforce pattern identified by Root and prepare a tailored proposal based on your organisation's needs.</p>
 
-    <p>
-      <strong>Expected response:</strong>
-      <br />
-      Within 2 working days.
-    </p>
+    <p><strong>Expected response:</strong> Within 2 working days.</p>
 
     <p>
       <strong>Your contact email has been recorded as:</strong>
@@ -263,6 +345,8 @@ source: "root-health-v2",
             {submitting ? "Submitting..." : "Submit Proposal Request"}
           </button>
         )}
+        </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
+        </> : null}
       </section>
     </main>
   );
