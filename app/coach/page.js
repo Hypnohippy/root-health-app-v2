@@ -1254,13 +1254,8 @@ if (message.type === "error") {
     }
    
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: "coach",
-        content: "Voice session started. You can speak naturally — Root Voice is listening.",
-      },
-    ]);
+    // The orb itself displays the live voice status. Adding a chat message
+    // here unexpectedly jumps the viewport away from the voice controls.
   } catch (error) {
     console.error("VOICE SESSION ERROR:", error);
     const introMessage = identity?.introducerDemo?.enabled === true && error?.message
@@ -1279,13 +1274,8 @@ if (message.type === "error") {
     dataChannelRef.current = null;
     peerConnectionRef.current = null;
     audioElementRef.current = null;
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: "coach",
-        content: introMessage,
-      },
-    ]);
+    // Error remains visible under the Voice orb via voiceTimeNotice.
+    // Avoid chat auto-scroll while the user is troubleshooting the microphone.
   }
 };
 
