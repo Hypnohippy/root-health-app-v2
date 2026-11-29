@@ -512,7 +512,7 @@ Sound like a calm, emotionally regulated human being.
         const rawCode = providerError?.error?.code || providerError?.error?.type || "unknown";
         const rawParam = providerError?.error?.param || "none";
         if (typeof rawCode === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(rawCode)) providerCode = rawCode;
-        if (typeof rawParam === "string" && /^[a-zA-Z0-9_.\\[\\]-]{1,100}$/.test(rawParam)) providerParam = rawParam;
+        if (typeof rawParam === "string" && /^[a-zA-Z0-9_.-]{1,100}$/.test(rawParam)) providerParam = rawParam;
       } catch {}
       console.error("INTRODUCER_REALTIME_PROVIDER_REJECTED", {
         status: response.status, code: providerCode, param: providerParam,
