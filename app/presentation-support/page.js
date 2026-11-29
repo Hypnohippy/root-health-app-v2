@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Nav from "../../components/Nav";
+import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import { getRootIdentity } from "../../lib/rootIdentity";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
@@ -10,6 +11,7 @@ import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
   const [recommendation, setRecommendation] = useState(null);
+  const [priorityFocus, setPriorityFocus] = useState([]);
   const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
   const [organisationName, setOrganisationName] = useState("");
   const [loadingRecommendation, setLoadingRecommendation] = useState(true);
@@ -67,6 +69,7 @@ export default function PresentationSupportPage() {
           // The URL is navigation context, never evidence or authority. Recompute
           // from the active organisation and show the CURRENT recommendation.
           setRecommendation(snapshot.initiative);
+          setPriorityFocus(snapshot.priorityFocus || []);
           setOrganisationName(org.name || "");
         }
       } catch (error) {
@@ -196,6 +199,7 @@ source: "root-health-v2",
         </div>
         {loadingRecommendation ? <p style={styles.text}>Checking your organisation's current recommendation…</p> : null}
         {recommendationError ? <p style={styles.error} role="alert">{recommendationError}</p> : null}
+        <OrganisationPriorityPanel priorities={priorityFocus} compact />
         {recommendation ? <>
         <h1 style={styles.title}>{recommendation.workshopTitle}</h1>
 
