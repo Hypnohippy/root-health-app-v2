@@ -68,7 +68,7 @@ export default function IntroducerVoiceBudgetPage() {
     <main style={{ maxWidth: 980, margin: "48px auto", padding: 24, color: "#24251f", fontFamily: "Arial, sans-serif" }}>
       <p style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase" }}>Root only · isolated introducer Preview</p>
       <h1 style={{ fontSize: 32 }}>Demonstration AI budget</h1>
-      <p>Calendar-month estimate for authorised live Voice Coach sessions. Prerecorded playback makes no inference requests.</p>
+      <p>Shared calendar-month estimate for authorised Voice Coach and Playbook transcription/revisions. Prerecorded playback makes no inference requests.</p>
       {loading ? <p>Loading protected report…</p> : error ? <p role="alert">{error}</p> : report ? (
         <>
           <section aria-label="Monthly budget summary" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 12, margin: "24px 0" }}>
@@ -79,10 +79,12 @@ export default function IntroducerVoiceBudgetPage() {
               ["Provider-reconciled actual", report.actualUsageAvailable ? money(report.actualCostGbp) : "Not available"],
               ["Denied session requests", String(report.deniedSessionRequests)],
               ["Live session starts", String(report.sessionStarts)],
+              ["Playbook AI requests", String(report.playbookAiRequests || 0)],
+              ["Playbook AI reserved", money(report.playbookAiReservedGbp || 0)],
             ].map(([label, value]) => <div key={label} style={{ background: "#f3f1ea", borderRadius: 14, padding: 16 }}><div style={{ fontSize: 12, opacity: .7 }}>{label}</div><strong style={{ display: "block", marginTop: 8, fontSize: 21 }}>{value}</strong></div>)}
           </section>
           <p>FX basis: {report.policy.usd_per_gbp ? `${report.policy.usd_per_gbp} USD per GBP` : "not configured"} · {report.policy.fx_period || "no current month"} · {report.policy.fx_source || "source not set"} · {report.policy.fx_safety_margin_percent}% reservation margin.</p>
-          <p>Voice is {report.policy.enabled && report.policy.server_termination_ready ? "policy enabled" : "disabled"}. Reservations are estimates. They do not guarantee a hard £10 provider-billing cap; reconcile against the provider invoice.</p>
+          <p>AI policy is {report.policy.enabled && report.policy.server_termination_ready ? "enabled" : "disabled"}. Live Voice and Playbook revisions draw from the same project allowance. Reservations are estimates, not a hard provider-billing cap; reconcile against provider usage.</p>
           <section style={{ border: "1px solid #d5d9cd", borderRadius: 16, padding: 18, marginBottom: 24 }}>
             <h2>Root-controlled allocations</h2>
             <p>Changes apply only to this isolated Preview. Raising an individual's session allowance never raises the shared monthly ceiling automatically. Voice remains off until the provider and termination worker pass acceptance.</p>

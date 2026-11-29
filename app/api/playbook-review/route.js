@@ -1,3 +1,5 @@
+import { isIntroducerDeployment } from "../../../lib/introducerRestrictedActions.server.js";
+import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../lib/introducerPlaybookAiBudget.server.js";
 import { getSupabasePublicKeyIfConfigured } from "../../../lib/supabasePublicKey.js";
 import { createSupabaseKeyCompatibleClient as createClient } from "../../../lib/supabaseKeyCompatibleClient.js";
 import { buildRootHealthEducationPolicy } from "../../../lib/rootHealthEducationPolicy.js";
@@ -18,10 +20,19 @@ function authenticatedSupabase(req) {
 }
 
 export async function POST(req) {
+  let introducerAi = null;
+  let providerSucceeded = false;
   try {
+    const introducer = isIntroducerDeployment(process.env);
     const body = await req.json();
 
     const { title, category, currentContent, instruction, profileKey } = body;
+    if (introducer && (typeof currentContent !== "string" || currentContent.length > 7000 ||
+      typeof instruction !== "string" || instruction.length > 1000 ||
+      typeof title !== "string" || title.length > 200 ||
+      typeof category !== "string" || category.length > 100)) {
+      return Response.json({ ok: false, error: "The Playbook update exceeds the demonstration request limits." }, { status: 413 });
+    }
 
     if (!currentContent || !instruction) {
       return Response.json(
@@ -82,7 +93,13 @@ export async function POST(req) {
       return Response.json({ ok: false, error: "This Playbook does not belong to your Root account." }, { status: 403 });
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    if (introducer) {
+      introducerAi = await beginIntroducerPlaybookAi({ request: req, kind: "playbook_review" });
+      if (!introducerAi || introducerAi.userId !== userData.user.id) {
+        return Response.json({ ok: false, error: "Introducer identity does not match Playbook owner." }, { status: 403 });
+      }
+    }
+    const apiKey = introducer ? introducerAi?.apiKey : process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return Response.json(
@@ -142,6 +159,7 @@ Rules:
       body: JSON.stringify({
         model: "gpt-4o-mini",
         temperature: 0.3,
+        ...(introducer ? { max_completion_tokens: 1200 } : {}),
         messages: [
           {
             role: "system",
@@ -164,6 +182,7 @@ Rules:
     }
 
     const data = await response.json();
+    providerSucceeded = true;
 
     const updatedContent =
       data?.choices?.[0]?.message?.content?.trim() || "";
@@ -173,9 +192,12 @@ Rules:
       updatedContent,
     });
   } catch (error) {
+    if (isIntroducerDeployment(process.env)) console.error("INTRODUCER_PLAYBOOK_REVIEW_FAILED");
     return Response.json(
       { ok: false, error: error?.message || "Playbook review failed." },
       { status: 500 }
     );
+  } finally {
+    await finishIntroducerPlaybookAi(introducerAi, providerSucceeded);
   }
 }

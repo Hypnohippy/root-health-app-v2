@@ -1,11 +1,20 @@
+import { isIntroducerDeployment } from "../../../lib/introducerRestrictedActions.server.js";
+import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../lib/introducerPlaybookAiBudget.server.js";
 export const runtime = "nodejs";
 
 export async function POST(req) {
+  let introducerAi = null;
+  let providerSucceeded = false;
   try {
+    const introducer = isIntroducerDeployment(process.env);
     const incomingForm = await req.formData();
 
     const audio = incomingForm.get("audio");
 
+    if (introducer && (incomingForm.get("purpose") !== "playbook_review" ||
+      !req.headers.get("authorization")?.startsWith("Bearer "))) {
+      return Response.json({ ok: false, error: "This recorded voice feature requires authorised Playbook access." }, { status: 403 });
+    }
     if (!audio) {
       return Response.json(
         {
@@ -32,7 +41,14 @@ export async function POST(req) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    if (introducer) {
+      // Reject oversized recordings before making a billable budget reservation.
+      if (audio.size > 2_000_000) {
+        return Response.json({ ok: false, error: "Demo recordings must be shorter than the allowed audio size." }, { status: 413 });
+      }
+      introducerAi = await beginIntroducerPlaybookAi({ request: req, kind: "playbook_transcription" });
+    }
+    const apiKey = introducer ? introducerAi?.apiKey : process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return Response.json(
@@ -120,6 +136,7 @@ export async function POST(req) {
     }
 
     const data = await response.json();
+    providerSucceeded = true;
 
     const text =
       typeof data?.text === "string"
@@ -144,10 +161,8 @@ export async function POST(req) {
       text,
     });
   } catch (error) {
-    console.error(
-      "ROOT DICTATION ROUTE ERROR:",
-      error
-    );
+    if (!isIntroducerDeployment(process.env)) console.error("ROOT DICTATION ROUTE ERROR:", error);
+    else console.error("INTRODUCER_PLAYBOOK_DICTATION_FAILED");
 
     return Response.json(
       {
@@ -160,5 +175,7 @@ export async function POST(req) {
         status: 500,
       }
     );
+  } finally {
+    await finishIntroducerPlaybookAi(introducerAi, providerSucceeded);
   }
 }
