@@ -1022,6 +1022,7 @@ useEffect(() => {
 
   const loadDashboard = async () => {
   setLoading(true);
+  try {
 
   /*
    * ROOT WORKPLACE IDENTITY
@@ -1130,7 +1131,12 @@ setOrganisationUnits(
     : []
 );
 
-setOrganisation(await withWorkforceContext(supabase, org));
+// The isolated introducer does not have a real customer DB membership.
+  // The protected server aggregate supplies the fictional employer and
+  // workforce context. Never call the customer-only RPC in this mode.
+  if (!verifiedDemoAdmin) {
+    setOrganisation(await withWorkforceContext(supabase, org));
+  }
 if (membership.role === "organisation_admin") {
   const {
     data: activityData,
@@ -1173,12 +1179,29 @@ if (membership.role === "organisation_admin") {
       setLoading(false);
       return;
     }
+    if (verifiedDemoAdmin) {
+      if (!aggregate.organisation?.id || !aggregate.demoWorkforceContext ||
+          aggregate.organisation.id !== orgId ||
+          aggregate.demoWorkforceContext.organisationId !== orgId) {
+        throw new Error("Protected fictional employer context is missing.");
+      }
+      setOrganisation({
+        ...aggregate.organisation,
+        workforceContext: aggregate.demoWorkforceContext,
+      });
+    }
     setMembers(Array.isArray(aggregate.members) ? aggregate.members : []);
     setOrganisationSnapshot(aggregate.snapshot);
     setThemeCounts(Array.isArray(aggregate.themeCounts) ? aggregate.themeCounts : []);
     setToolCounts(Array.isArray(aggregate.toolCounts) ? aggregate.toolCounts : []);
 
-    setLoading(false);
+    } catch (error) {
+      // Keep client messages generic: do not expose grant secrets or raw rows.
+      console.error("ROOT_WORKPLACE_DASHBOARD_LOAD_FAILED", error?.name || "unknown");
+      setOrganisationSnapshot(null);
+    } finally {
+      setLoading(false);
+    }
   };
 
 const snapshot = organisationSnapshot || {};
