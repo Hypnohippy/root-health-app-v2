@@ -40,38 +40,44 @@ export default function ResetPasswordPage() {
 
   useEffect(() => {
     let active = true;
-    // Supabase consumes implicit/PKCE recovery callbacks while establishing a
-    // session. The URL token may already be gone by the time getSession resolves.
-    // Only the explicit PASSWORD_RECOVERY event (not SIGNED_IN) grants this form.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!active || event !== "PASSWORD_RECOVERY" || !session) return;
-      setLinkType("recovery");
+    // Capture the signed-in callback evidence BEFORE constructing the lazy
+    // Supabase auth client: its URL-session detection consumes the hash.
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const next = params.get("next");
+    const safeReturn = next === "/introducer" ? "?next=%2Fintroducer" : "";
+    const token = params.get("token_hash") || "";
+    const callbackType = hashParams.get("type");
+    const callbackAccessToken = hashParams.get("access_token") || "";
+    const explicitCallback = (callbackType === "recovery" || callbackType === "invite") &&
+      Boolean(callbackAccessToken && hashParams.get("refresh_token"));
+    const matchesCallbackSession = session =>
+      Boolean(explicitCallback && session?.access_token === callbackAccessToken);
+
+    setReturnToIntroducer(next === "/introducer");
+    function acceptCallback(type) {
+      if (!active) return;
+      setLinkType(type);
       setRecoveryReady(true);
       setCheckingLink(false);
-      const next = new URLSearchParams(window.location.search).get("next");
-      const safeReturn = next === "/introducer" ? "?next=%2Fintroducer" : "";
       window.history.replaceState({}, document.title, `/reset-password${safeReturn}`);
+    }
+
+    // PASSWORD_RECOVERY is an explicit recovery event. For invitations the SDK
+    // can emit SIGNED_IN rather than PASSWORD_RECOVERY; require the session to
+    // match the access token we captured from this exact callback URL.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || !session) return;
+      if (event === "PASSWORD_RECOVERY") {
+        acceptCallback("recovery");
+      } else if ((event === "SIGNED_IN" || event === "INITIAL_SESSION") &&
+                 matchesCallbackSession(session)) {
+        acceptCallback(callbackType);
+      }
     });
 
-    const params =
-      new URLSearchParams(
-        window.location.search
-      );
-    const hashParams = new URLSearchParams(
-      window.location.hash.replace(/^#/, "")
-    );
-
-    const token =
-      params.get("token_hash") || "";
-
-    const type = params.get("type") || hashParams.get("type") || "";
-
-    setReturnToIntroducer(params.get("next") === "/introducer");
-
-    if (
-      token &&
-      (type === "recovery" || type === "invite")
-    ) {
+    const type = params.get("type") || callbackType || "";
+    if (token && (type === "recovery" || type === "invite")) {
       setTokenHash(token);
       setLinkType(type);
       setCheckingLink(false);
@@ -79,28 +85,13 @@ export default function ResetPasswordPage() {
     }
 
     async function checkSession() {
-      const {
-        data: {
-          session,
-        },
-      } =
-        await supabase.auth.getSession();
-
-      // A normal signed-in session is not enough to reset a password. Only an
-      // explicit Supabase recovery/invite callback can establish this state.
-      const callbackType = hashParams.get("type");
-      if (
-        session &&
-        (callbackType === "recovery" || callbackType === "invite") &&
-        hashParams.has("access_token")
-      ) {
-        setLinkType(callbackType);
-        setRecoveryReady(true);
-        const safeReturn = params.get("next") === "/introducer" ? "?next=%2Fintroducer" : "";
-        window.history.replaceState({}, document.title, `/reset-password${safeReturn}`);
+      const { data: { session } = {} } = await supabase.auth.getSession();
+      if (!active) return;
+      if (matchesCallbackSession(session)) {
+        acceptCallback(callbackType);
+      } else {
+        setCheckingLink(false);
       }
-
-      setCheckingLink(false);
     }
 
     void checkSession();
@@ -207,7 +198,7 @@ export default function ResetPasswordPage() {
       setPasswordSaved(true);
     }
 
-    if (returnToIntroducer && linkType === "invite") {
+    if (returnToIntroducer && (linkType === "invite" || linkType === "recovery")) {
       const { data: { session: currentSession } = {} } = await supabase.auth.getSession();
       const response = await fetch("/api/introducer/activation/complete", {
         method: "POST",
