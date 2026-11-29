@@ -9,6 +9,7 @@ import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
   const [recommendation, setRecommendation] = useState(null);
+  const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
   const [organisationName, setOrganisationName] = useState("");
   const [loadingRecommendation, setLoadingRecommendation] = useState(true);
   const [recommendationError, setRecommendationError] = useState("");
@@ -90,7 +91,7 @@ export default function PresentationSupportPage() {
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
 
  async function submitRequest() {
-  if (!recommendation || !contactName.trim() || !contactEmail.trim()) {
+  if (!canRequestWorkshop || !contactName.trim() || !contactEmail.trim()) {
     setError("Please enter your contact name and work email.");
     return;
   }
@@ -201,6 +202,7 @@ source: "root-health-v2",
           <li>{recommendation.expectedOutcome}</li>
         </ul>
 
+        {canRequestWorkshop ? <>
         <h2 style={styles.heading}>Request Workshop Proposal</h2>
 
         <p style={styles.text}>
@@ -348,6 +350,7 @@ source: "root-health-v2",
             {submitting ? "Submitting..." : "Submit Proposal Request"}
           </button>
         )}
+        </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
         </>}
       </section>
     </main>
