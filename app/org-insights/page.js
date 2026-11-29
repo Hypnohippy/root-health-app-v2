@@ -907,7 +907,8 @@ const [hrInviteUnitId, setHRInviteUnitId] =
 
 const [hrInviteError, setHRInviteError] =
   useState("");
-  const [currentMembership, setCurrentMembership] =
+  const [demoAdminPreview, setDemoAdminPreview] = useState(false);
+const [currentMembership, setCurrentMembership] =
   useState(null);
 
 const [transferringAdmin, setTransferringAdmin] =
@@ -1066,6 +1067,13 @@ useEffect(() => {
     return;
   }
 
+  // A verified, isolated grant may show Organisation Admin's read-only panels.
+  // Never elevate the synthetic HR role or enable real customer mutations.
+  const verifiedDemoAdmin = membership.isIntroducerDemo === true &&
+    identity.introducerDemo?.enabled === true &&
+    identity.introducerDemo?.employerAdminAvailable === true &&
+    identity.introducerDemo.organisationId === membership.organisation_id;
+  setDemoAdminPreview(verifiedDemoAdmin);
   setCurrentMembership(membership);
 
   const orgId = membership.organisation_id;
@@ -1656,8 +1664,7 @@ if (organisationLearning?.latestReview) {
 }
 
 if (
-  currentMembership?.role ===
-    "organisation_admin" &&
+  (currentMembership?.role === "organisation_admin" || demoAdminPreview) &&
   hrNetwork.length > 0
 ) {
   const inactiveHRCount =
@@ -1877,8 +1884,7 @@ if (
 */
 
 if (
-  currentMembership?.role ===
-    "organisation_admin" &&
+  (currentMembership?.role === "organisation_admin" || demoAdminPreview) &&
   hrNetwork.length > 0
 ) {
   const inactiveHRCount =
@@ -2012,6 +2018,7 @@ const allCurrentActionsReviewed =
   return labels[value] || value || "Organisational Unit";
 }
     async function recordHRActivity(action) {
+  if (demoAdminPreview || currentMembership?.isIntroducerDemo) return;
   if (
     !currentMembership?.id ||
     !currentMembership?.organisation_id
@@ -2070,6 +2077,10 @@ function closeOrganisationUnitModal() {
 
 async function createOrganisationUnit() {
   setOrganisationUnitError("");
+  if (demoAdminPreview) {
+    setOrganisationUnitError("Fictional employer structures are read-only here.");
+    return;
+  }
 
   if (
     currentMembership?.role !==
@@ -2551,10 +2562,8 @@ return (
 
     <div style={styles.identityDetails}>
       <span>
-        {currentMembership.role ===
-        "organisation_admin"
-          ? "Organisation Admin"
-          : "HR Admin"}
+        {demoAdminPreview ? "Organisation Admin · fictional preview" :
+        currentMembership.role === "organisation_admin" ? "Organisation Admin" : "HR Admin"}
       </span>
 
       <span>
@@ -2718,8 +2727,7 @@ return (
   )}
 
 
-{currentMembership?.role ===
-  "organisation_admin" && (
+{(currentMembership?.role === "organisation_admin" || demoAdminPreview) && (
   <section
   id="hr-network"
   style={styles.hrNetworkCard}
@@ -2859,8 +2867,7 @@ return (
     </div>
   </section>
 )}
-              {currentMembership?.role ===
-  "organisation_admin" && (
+              {(currentMembership?.role === "organisation_admin" || demoAdminPreview) && (
   <section
     style={
       styles.organisationStructureCard
@@ -2898,16 +2905,11 @@ return (
       <button
         type="button"
         style={styles.controlButton}
-        onClick={
-  openOrganisationUnitModal
-}
-        disabled={
-          creatingOrganisationUnit
-        }
+        onClick={demoAdminPreview ? undefined : openOrganisationUnitModal}
+        disabled={demoAdminPreview || creatingOrganisationUnit}
       >
-        {creatingOrganisationUnit
-          ? "Creating unit..."
-          : "＋ Add Organisational Unit"}
+        {demoAdminPreview ? "＋ Add Organisational Unit · preview only" :
+          creatingOrganisationUnit ? "Creating unit..." : "＋ Add Organisational Unit"}
       </button>
     </div>
 
@@ -3178,9 +3180,7 @@ return (
       );
     }
   }}
-  primaryDisabled={
-    !selectedOrganisationUnit?.id
-  }
+  primaryDisabled={demoAdminPreview || !selectedOrganisationUnit?.id}
 >
   {selectedOrganisationUnit && (
     <div
