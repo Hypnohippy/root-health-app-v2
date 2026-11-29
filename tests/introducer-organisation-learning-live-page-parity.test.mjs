@@ -38,5 +38,5 @@ test("Save server controls organisation id, user id and deployment mode",()=>{
  assert.match(route,/created_by: access\.userId/);
  assert.match(route,/created_by\.is\.null,created_by\.eq\.\$\{access\.userId\}/);
  assert.match(route,/root_reflection,confidence_label,created_at/);
- assert.match(auth,/demoMembers\.length/);
+ assert.match(auth,/memberKeys\.size < 5/);
 });
