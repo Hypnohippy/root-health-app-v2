@@ -74,8 +74,12 @@ export async function GET(request) {
       terminationRetries: 0,
       lastTerminationError: null,
     };
-    const cost = Number(row.reserved_cost_usd || 0);
-    const costGbp = Number(row.reserved_cost_gbp || 0);
+    // Keep rejected attempts in the audit/session count, but never count a
+    // definitively failed, no-call-ID provider creation against the budget.
+    // Unknown or pending provider states remain reserved (fail closed).
+    const rejectedBeforeCall = row.termination_status === "creation_failed" && !row.provider_call_id;
+    const cost = rejectedBeforeCall ? 0 : Number(row.reserved_cost_usd || 0);
+    const costGbp = rejectedBeforeCall ? 0 : Number(row.reserved_cost_gbp || 0);
     current.sessionStarts += 1;
     current.estimatedReservedCostUsd += cost;
     current.estimatedReservedCostGbp += costGbp;
