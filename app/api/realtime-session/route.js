@@ -503,6 +503,20 @@ Sound like a calm, emotionally regulated human being.
     });
 
     if (!response.ok) {
+      // Only record allowlisted provider error metadata. Never log the SDP,
+      // private session prompt, full provider response, credentials or user ID.
+      let providerCode = "unknown";
+      let providerParam = "none";
+      try {
+        const providerError = await response.json();
+        const rawCode = providerError?.error?.code || providerError?.error?.type || "unknown";
+        const rawParam = providerError?.error?.param || "none";
+        if (typeof rawCode === "string" && /^[a-zA-Z0-9_.-]{1,80}$/.test(rawCode)) providerCode = rawCode;
+        if (typeof rawParam === "string" && /^[a-zA-Z0-9_.\\[\\]-]{1,100}$/.test(rawParam)) providerParam = rawParam;
+      } catch {}
+      console.error("INTRODUCER_REALTIME_PROVIDER_REJECTED", {
+        status: response.status, code: providerCode, param: providerParam,
+      });
       if (access.mode === "introducer" && response.status >= 400 && response.status < 500) {
         try {
           await markRealtimeCallCreationFailed({
@@ -515,7 +529,9 @@ Sound like a calm, emotionally regulated human being.
         }
       }
       return Response.json(
-        { error: "Root could not start a voice session. Please try again." },
+        { error: access.mode === "introducer"
+          ? "Root Voice was declined by the provider. The Root team can inspect the safe provider error log; please don't keep retrying."
+          : "Root could not start a voice session. Please try again." },
         { status: 502, headers: { "Cache-Control": "no-store" } }
       );
     }
