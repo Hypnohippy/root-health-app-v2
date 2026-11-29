@@ -17,7 +17,7 @@ function defaultAction(answer,question){
     owner:"HR / People Team",review_date:"",source_question:question.slice(0,1000)};
 }
 export default function IntroducerWorkplaceActions({answer,question}){
-  const [mode,setMode]=useState("");
+  const [mode,setMode]=useState("list");
   const [draft,setDraft]=useState(()=>defaultAction(answer||"",question||""));
   const [documentTitle,setDocumentTitle]=useState("Root Workplace evidence and next steps");
   const [documentBody,setDocumentBody]=useState(answer||"");
@@ -28,8 +28,9 @@ export default function IntroducerWorkplaceActions({answer,question}){
   const [filter,setFilter]=useState("");
   const [expanded,setExpanded]=useState(null);
   const [saved,setSaved]=useState(false);
+  const [lastSavedTitle,setLastSavedTitle]=useState("");
   useEffect(()=>{
-    setDraft(defaultAction(answer||"",question||""));setDocumentBody(answer||"");setSaved(false);setMode("");setConfirmed(false);
+    setDraft(defaultAction(answer||"",question||""));setDocumentBody(answer||"");setSaved(false);setMode(answer?"":"list");setConfirmed(false);
   },[answer,question]);
   async function authorisedCall(method,body){
     const session=(await supabase.auth.getSession()).data.session;
@@ -38,16 +39,36 @@ export default function IntroducerWorkplaceActions({answer,question}){
       Authorization:"Bearer "+session.access_token,...(body?{"Content-Type":"application/json"}:{})
     },cache:"no-store",...(body?{body:JSON.stringify(body)}:{})});
   }
-  async function loadActions(){
+  async function fetchActions() {
+    const response=await authorisedCall("GET");
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"Unable to load fictional actions.");
+    if(!Array.isArray(data.actions))throw new Error("The action register returned an invalid response.");
+    setActions(data.actions);
+    return data.actions;
+  }
+  async function loadActions() {
     setBusy(true);setNotice("");
     try{
-      const response=await authorisedCall("GET");
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(data.error||"Unable to load fictional actions.");
-      setActions(data.actions||[]);setMode("list");
+      await fetchActions();
+      setMode("list");
     }catch(e){setNotice(e.message||"Unable to load actions.");}
     finally{setBusy(false);}
   }
+  useEffect(()=>{
+    let active=true;
+    async function initialLoad(){
+      try {
+        const response=await authorisedCall("GET");
+        const data=await response.json().catch(()=>({}));
+        if(active && response.ok && Array.isArray(data.actions))setActions(data.actions);
+      } catch {
+        // The signed-in register can always be retried from its visible button.
+      }
+    }
+    initialLoad();
+    return ()=>{active=false;};
+  },[]);
   async function perform(operation){
     if(busy||!confirmed)return;
     setBusy(true);setNotice("");
@@ -58,7 +79,18 @@ export default function IntroducerWorkplaceActions({answer,question}){
       const response=await authorisedCall("POST",body);
       if(!response.ok){const payload=await response.json().catch(()=>({}));throw new Error(payload.error||"The request failed.");}
       if(operation==="save"){
-        setSaved(true);setNotice("Fictional action saved. It has not been executed or sent.");await loadActions();
+        const created=await response.json().catch(()=>({}));
+        if(!created?.saved || !created?.action?.id)throw new Error("The save was not confirmed by the server.");
+        // The screen reports success only after rereading the server's register.
+        // Never mistake a PDF export or a POST response for saved persistence.
+        const items=await fetchActions();
+        if(!items.some(item=>item.id===created.action.id))
+          throw new Error("The server accepted the save, but the action was not found on reload. Please contact Root before retrying.");
+        setSaved(true);setLastSavedTitle(created.action.title);
+        setMode("list");
+        setFilter("");
+        setExpanded(created.action.id);
+        setNotice("Saved and verified in the fictional action register: "+created.action.title);
       }else{
         const blob=await response.blob();
         const href=URL.createObjectURL(blob);
@@ -83,7 +115,7 @@ export default function IntroducerWorkplaceActions({answer,question}){
       <button style={styles.button} type="button" onClick={()=>{setMode("action");setConfirmed(false);setNotice("");}} disabled={!answer||saved}>{saved?"Action saved":"Save as Action / Initiative"}</button>
       <button style={styles.button} type="button" onClick={()=>{setMode("pdf");setConfirmed(false);setNotice("");}}>Protected evidence PDF</button>
       <button style={styles.button} type="button" onClick={()=>{setMode("draft");setConfirmed(false);setNotice("");}}>Create Document Draft</button>
-      <button style={styles.button} type="button" onClick={loadActions} disabled={busy}>Current Actions &amp; Initiatives</button>
+      <button style={styles.button} type="button" onClick={loadActions} disabled={busy}>Current Actions &amp; Initiatives ({actions.length})</button>
     </div>
     {mode==="action"&&<div>
       <h4>Review before saving the fictional action</h4>
@@ -130,6 +162,7 @@ export default function IntroducerWorkplaceActions({answer,question}){
         </div>}
       </div>):<p>No fictional actions in this view.</p>}
     </div>}
-    {notice&&<p role="status" style={styles.note}>{notice}</p>}
+    {notice&&<p role="status" style={{...styles.note,padding:"12px 14px",borderRadius:12,background:saved?"#e2efe2":"#fff2e8",fontWeight:700}}>{notice}</p>}
+    {lastSavedTitle&&<p style={styles.note}>Last verified saved action: <strong>{lastSavedTitle}</strong></p>}
   </section>;
 }
