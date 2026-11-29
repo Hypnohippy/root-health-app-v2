@@ -1,4 +1,5 @@
 "use client";
+import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext.js";
 
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
@@ -4578,6 +4579,7 @@ We look forward to welcoming you.
             <p style={styles.loading}>Loading organisation insights...</p>
           ) : (
             <>
+            <OrganisationPriorityPanel priorities={snapshot.priorityFocus || []} />
             {organisationLearning?.latestReview ? (
   <section
   id="organisation-intelligence"
