@@ -145,7 +145,7 @@ export async function POST(request) {
         if(linkError || !linkData?.user?.id || !linkData?.properties?.action_link || linkData.user.email?.toLowerCase()!==assertion.recipientEmail) throw new Error("A unique verified-email invitation could not be prepared.");
         actionLink=linkData.properties.action_link;
         if(!validatePreviewActivationLink(actionLink,{previewOrigin:previewUrl.origin,activationOrigin,previewSupabaseRef:INTRODUCER_PREVIEW_SUPABASE_REF}) ||
-           new URL(actionLink).origin!==new URL(url).origin) {
+           new URL(actionLink).origin!==new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin) {
           await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
           throw new Error("Supabase generated an invitation with an unexpected redirect.");
         }
