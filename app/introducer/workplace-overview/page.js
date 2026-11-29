@@ -219,7 +219,7 @@ export default function IntroducerWorkplaceOverview() {
           return;
         }
         if (accepted && requested === "interventions") {
-          window.location.replace("/presentation-support");
+          window.location.replace("/demo/interventions");
           return;
         }
         if (accepted && requested === "interventions" && identity?.introducerDemo?.organisationId)
@@ -253,7 +253,7 @@ export default function IntroducerWorkplaceOverview() {
             </section>
             <div style={styles.tabs}>
               {Object.entries(FEATURES).map(([key, item]) => (
-                <a key={key} href={key === "organisation-learning" ? "/organisation-learning" : key === "interventions" ? "/presentation-support" : `/introducer/workplace-overview?section=${key}`}
+                <a key={key} href={key === "organisation-learning" ? "/organisation-learning" : key === "interventions" ? "/demo/interventions" : `/introducer/workplace-overview?section=${key}`}
                   aria-current={key === section ? "page" : undefined}
                   style={{...styles.tab, ...(key === section ? styles.selected : {})}}>
                   {item.heading}
