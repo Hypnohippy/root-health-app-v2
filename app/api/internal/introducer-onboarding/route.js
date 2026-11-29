@@ -78,7 +78,7 @@ export async function POST(request) {
         return reply({error:"Signed activation destination does not match the isolated Introducer project."},403);
       }
       const matching=existing?.activation_request_id===assertion.requestId;
-      const replacement=body.action==="replace" ? replacementDisposition(existing,{requestId:assertion.requestId}) : null;
+      const replacement=body.action==="replace" ? (existing ? replacementDisposition(existing,{requestId:assertion.requestId}) : "begin") : null;
       const replacementRetry=replacement==="resume";
       if(body.action==="replace" && replacement==="reject") return reply({error:"Only an expired, not-yet-activated invitation can be replaced."},409);
       if(existing && !matching && body.action!=="replace" && !["replaced","failed"].includes(existing.state)) return reply({error:"This introducer already has an onboarding request."},409);
@@ -87,7 +87,7 @@ export async function POST(request) {
       // Persist the replacement intent before invalidating the prior unconfirmed
       // identity. A retry with this same signed request resumes safely.
       let replacementUserId=existing?.user_id || null;
-      if(body.action==="replace" && !replacementRetry) {
+      if(body.action==="replace" && existing && !replacementRetry) {
         const replacementValues={commercial_introducer_id:assertion.introducerId,activation_request_id:assertion.requestId,
           assertion_jti:assertion.requestId,signed_assertion:bearer,activation_link_ciphertext:null,
           contact_email:assertion.recipientEmail,contact_name:assertion.contactName,agreement_id:assertion.agreementId,
