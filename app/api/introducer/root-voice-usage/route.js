@@ -32,7 +32,7 @@ export async function GET(request) {
   const monthStart = new Date(`${monthKey}-01T00:00:00.000Z`);
   monthStart.setUTCDate(monthStart.getUTCDate() - 1);
   const since = monthStart.toISOString();
-  const [policyResult, usageResult, denialResult] = await Promise.all([
+  const [policyResult, usageResult, denialResult, allocationResult] = await Promise.all([
     access.admin.from("professional_introducer_voice_policy")
       .select("enabled,server_termination_ready,monthly_budget_gbp,usd_per_gbp,fx_period,fx_source,fx_updated_at,fx_safety_margin_percent,estimated_cost_per_minute_usd,default_sessions_per_24h,default_max_session_seconds,completion_grace_seconds,warning_before_seconds,alert_threshold_percent,updated_at")
       .eq("singleton", true).maybeSingle(),
@@ -42,8 +42,11 @@ export async function GET(request) {
     access.admin.from("professional_introducer_voice_denials")
       .select("user_id,grant_id,denial_reason,occurred_at")
       .gte("occurred_at", since),
+    access.admin.from("professional_introducer_demo_access")
+      .select("id,user_id,voice_coach_enabled,voice_sessions_per_24h_override,voice_max_session_seconds_override,expires_at,revoked_at")
+      .is("revoked_at", null).gt("expires_at", now.toISOString()),
   ]);
-  if (policyResult.error || usageResult.error || denialResult.error || !policyResult.data) {
+  if (policyResult.error || usageResult.error || denialResult.error || allocationResult.error || !policyResult.data) {
     return Response.json({ error: "Voice usage reporting is unavailable." }, { status: 503, headers: noStore });
   }
 
@@ -101,6 +104,13 @@ export async function GET(request) {
   });
   return Response.json({
     policy,
+    allocations: (allocationResult.data || []).map((grant) => ({
+      userId: grant.user_id, grantId: grant.id,
+      enabled: grant.voice_coach_enabled === true,
+      sessionsPer24h: grant.voice_sessions_per_24h_override,
+      maxSessionSeconds: grant.voice_max_session_seconds_override,
+      expiresAt: grant.expires_at,
+    })),
     window: "calendar_month_Europe_London",
     month: monthKey,
     estimatedReservedCostGbp: Number(reservedCostGbp.toFixed(6)),
