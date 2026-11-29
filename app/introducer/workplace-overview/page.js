@@ -372,7 +372,7 @@ export default function IntroducerWorkplaceOverview() {
                       answer={conversation[conversation.length-1].content}
                       question={conversation[conversation.length-2]?.content || ""}
                     />}
-                  {askError && <p role="alert" style={styles.error}>{askError}</p>
+                  {askError && <p role="alert" style={styles.error}>{askError}</p>}
                   <p style={styles.footer}>AI-generated illustrations, not clinical advice or proof of causation. Privacy thresholds and limits remain enforced.</p>
                 </div>
               )}
