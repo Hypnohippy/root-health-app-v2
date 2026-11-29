@@ -50,6 +50,43 @@ function tableCells(line) {
     .map((cell) => cell.trim());
 }
 
+function playbookDisplay(entry) {
+  // Root-generated plans can contain a generic record title followed by
+  // a more useful 'Title: ...' within their text. Display that specific
+  // name but never alter the saved content or its revision history.
+  const source = String(entry?.content || "").replace(/\r\n/g, "\n");
+  const lines = source.split("\n");
+  const first = lines.slice(0, 12);
+  const titleIndex = first.findIndex((line) => /^\s*(?:\*\*)?Title\s*:\s*/i.test(line));
+  const embeddedTitle = titleIndex >= 0
+    ? first[titleIndex].replace(/^\s*(?:\*\*)?Title\s*:\s*/i, "").replace(/\*\*\s*$/, "").trim()
+    : "";
+  const recordTitle = String(entry?.title || "").trim();
+  const useEmbedded = embeddedTitle && embeddedTitle.length <= 160 &&
+    (/\b(?:support plan|plan)\b/i.test(recordTitle) || embeddedTitle.toLowerCase() === recordTitle.toLowerCase());
+  const displayTitle = useEmbedded ? embeddedTitle : recordTitle;
+  let content = source;
+  if (useEmbedded) {
+    // Drop repeated title/category preamble only from the displayed copy.
+    // The full unmodified content is still passed to review, save and history.
+    const normalized = (s) => s.replace(/^[\s#*]+|[\s#*]+$/g, "").trim().toLowerCase();
+    const clean = [...lines];
+    let removed = 0;
+    for (let i = 0; i < clean.length && i < 12 && removed < 4; i += 1) {
+      const current = normalized(clean[i]);
+      if (current === normalized(recordTitle) ||
+          current === normalized(displayTitle) ||
+          /^category\s*:/i.test(current) ||
+          /^title\s*:/i.test(current)) {
+        clean[i] = "";
+        removed += 1;
+      }
+    }
+    content = clean.join("\n").trimStart();
+  }
+  return { title: displayTitle, content };
+}
+
 function PlaybookContent({ content }) {
   const lines = String(content || "").replace(/\r\n/g, "\n").split("\n");
   const blocks = [];
@@ -664,6 +701,7 @@ const stopReviewVoiceInput = async (
               const isOpen = openEntryId === entry.id;
               const lineCount = countLines(entry.content);
               const isTracker = entry.item_type === "tracker";
+              const display = isTracker ? { title: entry.title, content: entry.content } : playbookDisplay(entry);
 
               return (
                 <div key={entry.id} className="playbook-list-item" style={styles.listItem}>
@@ -673,13 +711,13 @@ const stopReviewVoiceInput = async (
                       ...(isOpen ? styles.listMainExpanded : {}),
                     }}
                   >
-                    <strong style={styles.listTitle}>{entry.title}</strong>
+                    <strong style={styles.listTitle}>{display.title}</strong>
 
                     {isOpen ? (
-                      isTracker ? <PlaybookTracker entry={entry} profileKey={profileKey} /> : <PlaybookContent content={entry.content} />
+                      isTracker ? <PlaybookTracker entry={entry} profileKey={profileKey} /> : <PlaybookContent content={display.content} />
                     ) : (
                       <p style={styles.listPreview}>
-                        {isTracker ? "Interactive tracker" : getPreview(entry.content, 90)}
+                        {isTracker ? "Interactive tracker" : getPreview(display.content, 90)}
                       </p>
                     )}
                   </div>
@@ -955,7 +993,7 @@ const stopReviewVoiceInput = async (
                     <p style={styles.entrySource}>{entry.source || "Root"}</p>
                   </div>
 
-                  <h2 style={styles.entryTitle}>{entry.title}</h2>
+                  <h2 style={styles.entryTitle}>{display.title}</h2>
 
                   <div style={styles.metaRow}>
                     <span style={styles.metaPill}>
@@ -968,9 +1006,9 @@ const stopReviewVoiceInput = async (
                   </div>
 
                   {isOpen ? (
-                    isTracker ? <PlaybookTracker entry={entry} profileKey={profileKey} /> : <PlaybookContent content={entry.content} />
+                    isTracker ? <PlaybookTracker entry={entry} profileKey={profileKey} /> : <PlaybookContent content={display.content} />
                   ) : (
-                    <p style={styles.entryContent}>{isTracker ? "Open this tracker to add a new observation." : getPreview(entry.content)}</p>
+                    <p style={styles.entryContent}>{isTracker ? "Open this tracker to add a new observation." : getPreview(display.content)}</p>
                   )}
 
                   <div style={styles.actionRow}>
