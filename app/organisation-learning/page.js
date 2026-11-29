@@ -571,13 +571,7 @@ export default function OrganisationLearningPage() {
   const [selectedInitiatives, setSelectedInitiatives] = useState([]);
   const [initiativeNotes, setInitiativeNotes] = useState("");
 
-  const [selectedWatchItems, setSelectedWatchItems] = useState([
-    "Stress",
-    "Burnout",
-    "Recovery",
-    "Sleep",
-    "Sickness absence",
-  ]);
+  const [selectedWatchItems, setSelectedWatchItems] = useState([]);
 
   const [isDragging, setIsDragging] = useState(false);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
@@ -644,7 +638,7 @@ export default function OrganisationLearningPage() {
       setRequiresPassword(false);
       setReviewHistory(reviews);
       setPreviousReview(reviews[0] || null);
-      if (reviews[0]?.watch_items?.length) setSelectedWatchItems(reviews[0].watch_items);
+      setSelectedWatchItems(Array.isArray(reviews[0]?.watch_items) ? reviews[0].watch_items : []);
       setLoading(false);
       return;
     } catch (error) {
@@ -1184,15 +1178,7 @@ localStorage.setItem(
     safeReviews
   );
 
-  if (
-    latestReview
-      ?.watch_items
-      ?.length
-  ) {
-    setSelectedWatchItems(
-      latestReview.watch_items
-    );
-  }
+  setSelectedWatchItems(Array.isArray(latestReview?.watch_items) ? latestReview.watch_items : []);
 
  setLoading(false);
 }
@@ -1757,6 +1743,7 @@ if (
     const hasContext =
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
+      selectedWatchItems.length > 0 ||
       businessEventNotes.trim() ||
       initiativeNotes.trim();
 
@@ -2377,7 +2364,7 @@ if (secureSetupToken) {
 
     if (!hasAnyMeasure && !hasContext) {
       setErrorMessage(
-        "Please enter at least one business measure, event or initiative before updating the organisation picture."
+        "Please choose an observation priority or enter a business measure, event or initiative before updating the organisation picture."
       );
       return;
     }
@@ -2455,6 +2442,16 @@ if (secureSetupToken) {
           throw new Error("Review was submitted but could not be verified in the fictional history.");
         }
         data = readback.reviews.find((entry) => entry.id === saved.review.id);
+        // Verify the exact selected values, not just that a row was inserted.
+        // This catches silent server-side truncation of the ten watch options.
+        const sameChoices = (actual, chosen) =>
+          Array.isArray(actual) && actual.length === chosen.length &&
+          chosen.every((item) => actual.includes(item));
+        if (!sameChoices(data?.watch_items, selectedWatchItems) ||
+            !sameChoices(data?.initiatives, selectedInitiatives) ||
+            !sameChoices(data?.business_events, selectedEvents)) {
+          throw new Error("The saved review did not retain all your choices. Nothing has been marked complete.");
+        }
         setReviewHistory(readback.reviews);
       } catch (cause) {
         error = cause instanceof Error ? cause : new Error("Fictional review save failed.");

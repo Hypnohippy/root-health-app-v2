@@ -1,4 +1,5 @@
 "use client";
+import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext.js";
 
 import { useEffect, useState } from "react";
@@ -4487,6 +4488,7 @@ We look forward to welcoming you.
             <p style={styles.loading}>Privacy-protected organisation insights could not be loaded. Please refresh or contact your Root administrator.</p>
           ) : (
             <>
+            <OrganisationPriorityPanel priorities={snapshot.priorityFocus || []} />
             {organisationLearning?.latestReview ? (
   <section
   id="organisation-intelligence"

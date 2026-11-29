@@ -1,4 +1,5 @@
 "use client";
+import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { getRootIdentity } from "../../lib/rootIdentity";
 import { useEffect, useState } from "react";
@@ -1632,6 +1633,7 @@ subtitle={
         subtitle="The recommended response based on the current workforce evidence."
       />
 
+      <OrganisationPriorityPanel priorities={snapshot.priorityFocus || []} compact />
       <div style={styles.executiveNarrative}>
         <h3>What organisations typically do next</h3>
         <p>{reportNarrative.typicalNextStep}</p>

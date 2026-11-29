@@ -16,8 +16,8 @@ async function authorise(request) {
 }
 const FIELDS = ["sickness_days", "turnover", "agency_spend", "overtime_hours", "vacancies"];
 const cleanText = (value, max = 500) => typeof value === "string" ? value.trim().slice(0, max) : "";
-const cleanArray = (value) => Array.isArray(value)
-  ? value.filter((x) => typeof x === "string").slice(0, 8).map((x) => x.trim().slice(0, 80)).filter(Boolean)
+const cleanArray = (value, limit = 8) => Array.isArray(value)
+  ? value.filter((x) => typeof x === "string").slice(0, limit).map((x) => x.trim().slice(0, 80)).filter(Boolean)
   : [];
 
 function validateReview(raw) {
@@ -33,11 +33,11 @@ function validateReview(raw) {
   }
   values.business_events = cleanArray(raw.business_events);
   values.initiatives = cleanArray(raw.initiatives);
-  values.watch_items = cleanArray(raw.watch_items);
+  values.watch_items = cleanArray(raw.watch_items, 10);
   values.business_event_notes = cleanText(raw.business_event_notes);
   values.initiative_notes = cleanText(raw.initiative_notes);
   const hasData = FIELDS.some((field) => values[field] != null) ||
-    values.business_event_notes || values.initiative_notes || values.business_events.length || values.initiatives.length;
+    values.business_event_notes || values.initiative_notes || values.business_events.length || values.initiatives.length || values.watch_items.length;
   if (!hasData) throw new Error("Enter at least one business measure, event or initiative.");
   return values;
 }
