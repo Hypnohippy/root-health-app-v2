@@ -471,7 +471,9 @@ Sound like a calm, emotionally regulated human being.
         type: "realtime",
         model: "gpt-realtime",
         instructions: rootVoicePrompt,
-        ...(access.mode === "introducer" ? { expires_at: Math.floor(Date.now() / 1000) + introducerMaxSessionSeconds } : {}),
+        // No session.expires_at: the Realtime call-creation API rejects that field.
+        // Introducer expiry is enforced by the persisted reservation and
+        // independent one-minute server termination worker instead.
        audio: {
   input: {
   transcription: {
