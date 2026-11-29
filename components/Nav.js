@@ -29,9 +29,7 @@ export default function Nav() {
       href: "/org-insights",
       label: "Dashboard",
     },
-    ...(identity?.introducerDemo?.enabled
-      ? [{ href: "/introducer/workplace-overview?section=organisation-learning", label: "Organisation Learning" }]
-      : [{ href: "/organisation-learning", label: "Organisation Learning" }]),
+    { href: "/organisation-learning", label: "Organisation Learning" },
     ...(activeWorkplaceMembership?.role === "organisation_admin" || identity?.introducerDemo?.employerAdminAvailable === true
       ? [
           {
