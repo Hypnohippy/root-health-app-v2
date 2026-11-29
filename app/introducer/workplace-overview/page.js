@@ -14,7 +14,7 @@ const FEATURES = {
     points: [
       ["Organisational context", "Record relevant business measures, major events and initiatives so leadership can interpret trends in context."],
       ["Evidence over time", "Compare later wellbeing results with the organisation's earlier learning and review periods."],
-      ["Demonstration restriction", "The Introducer Preview keeps the fictional Northstar Studio employer read-only here: no new organisation, uploads or business records are created."],
+      ["Demonstration restriction", "Enter fictional business measures and organisational context, save a demo review, and inspect its history. No real employer is affected."],
     ],
     link: "/org-insights",
     linkText: "Explore Northstar Studio's fictional insights",
@@ -64,6 +64,51 @@ export default function IntroducerWorkplaceOverview() {
   const [conversation, setConversation] = useState([]);
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState("");
+  const [learning, setLearning] = useState({
+    sickness_days: "", turnover: "", agency_spend: "", overtime_hours: "", vacancies: "",
+    business_event_notes: "", initiative_notes: "",
+  });
+  const [learningHistory, setLearningHistory] = useState([]);
+  const [learningLoading, setLearningLoading] = useState(false);
+  const [learningSaving, setLearningSaving] = useState(false);
+  const [learningNotice, setLearningNotice] = useState("");
+
+  async function loadLearning() {
+    setLearningLoading(true);
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/introducer/organisation-learning", {
+        headers: { Authorization: "Bearer " + session.access_token }, cache: "no-store",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Unable to load fictional reviews.");
+      setLearningHistory(result.reviews || []);
+    } catch (error) { setLearningNotice(error?.message || "Review history is unavailable."); }
+    finally { setLearningLoading(false); }
+  }
+
+  async function saveLearning(event) {
+    event.preventDefault();
+    if (learningSaving) return;
+    setLearningSaving(true);
+    setLearningNotice("");
+    try {
+      const session = (await supabase.auth.getSession()).data.session;
+      if (!session?.access_token) throw new Error("Please sign in again.");
+      const response = await fetch("/api/introducer/organisation-learning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+        cache: "no-store", body: JSON.stringify(learning),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Fictional review could not be saved.");
+      setLearningNotice("Fictional review saved. Open Dashboard to see the refreshed organisational picture.");
+      await loadLearning();
+    } catch (error) { setLearningNotice(error?.message || "Could not save this review."); }
+    finally { setLearningSaving(false); }
+  }
+
 
   async function askRoot(event) {
     event.preventDefault();
@@ -99,8 +144,12 @@ export default function IntroducerWorkplaceOverview() {
       ? requested : "organisation-learning");
     let cancelled = false;
     getRootIdentity().then((identity) => {
-      if (!cancelled) setStatus(identity?.introducerDemo?.enabled === true &&
-        identity?.capabilities?.canUseWorkplace === true ? "authorised" : "denied");
+      if (!cancelled) {
+        const accepted = identity?.introducerDemo?.enabled === true &&
+          identity?.capabilities?.canUseWorkplace === true;
+        setStatus(accepted ? "authorised" : "denied");
+        if (accepted && requested === "organisation-learning") loadLearning();
+      }
     }).catch(() => { if (!cancelled) setStatus("denied"); });
     return () => { cancelled = true; };
   }, []);
@@ -144,6 +193,52 @@ export default function IntroducerWorkplaceOverview() {
                   <p>{detail}</p>
                 </div>
               ))}
+              {section === "organisation-learning" && (
+                <div style={styles.askPanel}>
+                  <h2 style={styles.smallTitle}>Review Northstar Studio's business context</h2>
+                  <p>This is an <strong>interactive, fictional</strong> employer review. Values are simulated business measures; nothing is sent to any real employer.</p>
+                  <form onSubmit={saveLearning} style={styles.askForm}>
+                    <div style={styles.measureGrid}>
+                      {[
+                        ["sickness_days", "Sickness absence days"],
+                        ["turnover", "Employee turnover"],
+                        ["agency_spend", "Agency spending (£)"],
+                        ["overtime_hours", "Overtime hours"],
+                        ["vacancies", "Open vacancies"],
+                      ].map(([field, label]) => (
+                        <label key={field} style={styles.inputLabel}>{label}
+                          <input type="number" step="any" min="0" max="100000000" style={styles.askInput}
+                            value={learning[field]} onChange={(event) => setLearning((old) => ({...old, [field]: event.target.value}))}/>
+                        </label>
+                      ))}
+                    </div>
+                    <label htmlFor="demo-business-events">Fictional organisational events or pressures</label>
+                    <textarea id="demo-business-events" rows={3} maxLength={500} style={styles.askInput}
+                      value={learning.business_event_notes} onChange={(event) => setLearning((old) => ({...old, business_event_notes: event.target.value}))}
+                      placeholder="For example: restructuring, seasonal demand, changing shift patterns"/>
+                    <label htmlFor="demo-initiatives">Existing or planned wellbeing initiatives</label>
+                    <textarea id="demo-initiatives" rows={3} maxLength={500} style={styles.askInput}
+                      value={learning.initiative_notes} onChange={(event) => setLearning((old) => ({...old, initiative_notes: event.target.value}))}
+                      placeholder="For example: manager recovery workshops or sleep and shift planning"/>
+                    <button type="submit" disabled={learningSaving} style={styles.cta}>
+                      {learningSaving ? "Saving fictional review…" : "Save fictional review"}
+                    </button>
+                  </form>
+                  {learningNotice && <p role="status" style={styles.footer}>{learningNotice}</p>}
+                  <h2 style={styles.smallTitle}>Review history</h2>
+                  {learningLoading ? <p>Loading fictional history…</p> : learningHistory.length === 0
+                    ? <p>No fictional business reviews have been entered yet.</p>
+                    : <div style={styles.dialogue}>{learningHistory.map((review) => (
+                      <div key={review.id} style={styles.bubble}>
+                        <strong>{review.review_date}</strong>
+                        <p>Sickness days: {review.sickness_days ?? "—"} · Turnover: {review.turnover ?? "—"} · Vacancies: {review.vacancies ?? "—"}</p>
+                        {review.business_event_notes && <p>Events: {review.business_event_notes}</p>}
+                        {review.initiative_notes && <p>Initiatives: {review.initiative_notes}</p>}
+                      </div>
+                    ))}</div>}
+                  <p style={styles.footer}>New reviews are appended, not overwritten. Dashboard insights remain subject to normal privacy thresholds.</p>
+                </div>
+              )}
               {section === "ask-root" && (
                 <div style={styles.askPanel}>
                   <h2 style={styles.smallTitle}>Ask Root about Northstar Studio</h2>
@@ -172,7 +267,7 @@ export default function IntroducerWorkplaceOverview() {
               )}
               <a style={styles.cta} href={feature.link}>{feature.linkText}</a>
             </section>
-            <p style={styles.footer}>This is a fictional-employer demonstration. Organisation Learning, Interventions and Pricing remain read-only pending functional parity work. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
+            <p style={styles.footer}>This is a fictional-employer demonstration. Interventions and Pricing remain read-only pending functional parity work. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
           </>
         )}
       </div>
@@ -202,4 +297,6 @@ const styles = {
   askForm: { display: "grid", gap: 10 },
   askInput: { font: "inherit", padding: 14, borderRadius: 14, border: "1px solid #aeb8a9", color: "#25251e", background: "#fff", minWidth: 0 },
   error: { color: "#923126", fontWeight: 700 },
+  measureGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12 },
+  inputLabel: { display: "grid", gap: 6, fontWeight: 650 },
 };
