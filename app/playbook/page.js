@@ -327,7 +327,10 @@ const stopReviewVoiceInput = async (
 
     const transcript =
       await transcribeRootAudio(
-        audioFile
+        audioFile,
+        identity?.introducerDemo?.enabled === true
+          ? { accessToken: (await supabase.auth.getSession()).data.session?.access_token || "", purpose: "playbook_review" }
+          : {}
       );
 
     setReviewInstruction(transcript);
