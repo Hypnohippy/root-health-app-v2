@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRoot } from "../context/RootContext";
 import { buildFictionalInterventionScenario, INTERVENTION_SCENARIOS } from "../lib/introducerInterventionShowcase.js";
 
 const fieldStyle = {
@@ -15,6 +16,8 @@ const sectionStyle = {
 };
 
 export default function IntroducerInterventionShowcase() {
+  const { identity } = useRoot();
+  const hasWorkplaceAccess = identity?.introducerDemo?.enabled === true && identity?.capabilities?.canUseWorkplace === true;
   const [selected, setSelected] = useState("recovery");
   const [audience, setAudience] = useState("Employees");
   const [duration, setDuration] = useState("45 minutes");
@@ -53,7 +56,18 @@ export default function IntroducerInterventionShowcase() {
       <div style={{ maxWidth: 1050, margin: "0 auto" }}>
         <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, marginBottom: 26 }}>
           <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-.04em" }}>Root Health <span style={{ color: "#6b8067", fontWeight: 500 }}> / Workplace Demo</span></div>
-          <a style={{ color: "#3d5938", fontWeight: 700 }} href="/introducer">Introducer experience</a>
+          <nav aria-label="Interventions exit" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+            {hasWorkplaceAccess ? (
+              <a style={{ color: "#3d5938", fontWeight: 800, textDecoration: "none", borderBottom: "1px solid currentColor" }} href="/org-insights">
+                ← Back to Workplace Dashboard
+              </a>
+            ) : (
+              <a style={{ color: "#3d5938", fontWeight: 800, textDecoration: "none", borderBottom: "1px solid currentColor" }} href="/welcome">
+                ← Back to Root
+              </a>
+            )}
+            <a style={{ color: "#3d5938", fontWeight: 700 }} href="/introducer">Introducer sign-in</a>
+          </nav>
         </header>
         <section style={{ ...sectionStyle, marginBottom: 20, background: "#273c30", color: "#fff" }}>
           <div style={{ display: "inline-block", background: "#e5eecf", color: "#273c30", padding: "7px 12px", borderRadius: 999, fontWeight: 800, fontSize: 12, letterSpacing: ".07em" }}>
