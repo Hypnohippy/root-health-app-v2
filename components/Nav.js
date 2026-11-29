@@ -47,7 +47,6 @@ export default function Nav() {
       href: "/executive-review",
       label: "Executive Review",
     },
-    ...(identity?.introducerDemo?.enabled ? [{ href: "/launch-kit", label: "Launch Kit" }] : []),
     ...(identity?.introducerDemo?.enabled
       ? [
           { href: "/introducer/workplace-overview?section=interventions", label: "Interventions" },
