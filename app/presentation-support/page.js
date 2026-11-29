@@ -351,7 +351,7 @@ source: "root-health-v2",
           </button>
         )}
         </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
-        </>}
+        </> : null}
       </section>
     </main>
   );
