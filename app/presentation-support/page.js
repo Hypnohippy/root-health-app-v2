@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Nav from "../../components/Nav";
 import { getRootIdentity } from "../../lib/rootIdentity";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
@@ -183,9 +184,16 @@ source: "root-health-v2",
   }
 }
   return (
-    <main style={styles.page}>
+    <>
+      <Nav />
+      <main style={styles.page}>
       <section style={styles.card}>
-        <p style={styles.kicker}>Presentation Support</p>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 18 }}>
+          <p style={{ ...styles.kicker, margin: 0 }}>Interventions</p>
+          <a href="/org-insights" style={{ color: "#354b35", fontWeight: 700, textDecoration: "none", borderBottom: "1px solid currentColor" }} aria-label="Back to Workplace Dashboard">
+            ← Back to Workplace Dashboard
+          </a>
+        </div>
         {loadingRecommendation ? <p style={styles.text}>Checking your organisation's current recommendation…</p> : null}
         {recommendationError ? <p style={styles.error} role="alert">{recommendationError}</p> : null}
         {recommendation ? <>
@@ -348,7 +356,8 @@ source: "root-health-v2",
         </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
         </> : null}
       </section>
-    </main>
+      </main>
+    </>
   );
 }
 
