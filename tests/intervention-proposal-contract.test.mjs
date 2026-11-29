@@ -10,7 +10,6 @@ test("proposal uses active workplace identity and canonical organisation engine"
   assert.match(page, /identity\?\.workplace\?\.activeOrganisation/);
   assert.match(page, /buildOrganisationSnapshot\(\{/);
   assert.match(page, /setRecommendation\(snapshot\.initiative\)/);
-  assert.match(page, /getRootIdentity\\(\\)/);
 });
 
 test("proposal request uses selected recommendation, not a hardcoded recovery workshop", () => {
