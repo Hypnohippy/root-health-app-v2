@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getRootIdentity } from "../../lib/rootIdentity";
+import { loadCurrentInterventionRecommendation } from "../../lib/organisationInterventionProposal.js";
 import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
@@ -17,8 +19,40 @@ export default function PresentationSupportPage() {
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
+  const [recommendation, setRecommendation] = useState(null);
+  const [recommendationLoading, setRecommendationLoading] = useState(true);
+  const [recommendationError, setRecommendationError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadRecommendation() {
+      try {
+        const identity = await getRootIdentity();
+        const { data: { session } = {} } = await supabase.auth.getSession();
+        const result = await loadCurrentInterventionRecommendation({
+          supabase, identity, token: session?.access_token,
+        });
+        if (active) setRecommendation(result);
+      } catch {
+        if (active) setRecommendationError("Root could not verify the current anonymous evidence. No workshop proposal can be submitted.");
+      } finally {
+        if (active) setRecommendationLoading(false);
+      }
+    }
+    void loadRecommendation();
+    return () => { active = false; };
+  }, []);
 
  async function submitRequest() {
+  if (recommendationLoading || !recommendation?.eligible || recommendationError) {
+    setError(recommendationError || "Root needs sufficient verified anonymous evidence before recommending a targeted workshop.");
+    return;
+  }
+  // The introducer environment must never call public proposal intake.
+  if (recommendation.fictional === true) {
+    setSubmitted(true);
+    return;
+  }
   setSubmitting(true);
   setError("");
 
@@ -31,8 +65,12 @@ export default function PresentationSupportPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          initiative: "Recovery Reset Month",
-          workshop_title: "Recovery & Resilience Workshop",
+          initiative: recommendation.initiative.title,
+          initiative_key: recommendation.initiative.key,
+          evidence_brief: recommendation.evidence,
+          recommendation_snapshot: recommendation.initiative,
+          recommendation_observed_at: recommendation.evidence.observedAt,
+          workshop_title: recommendation.initiative.workshopTitle,
           audience,
           duration,
           delivery_preference: delivery,
@@ -76,7 +114,9 @@ source: "root-health-v2",
     contact_email: contactEmail,
     contact_phone: contactPhone,
     initiative: "Recovery Reset Month",
-    workshop: "Recovery & Resilience Workshop",
+    workshop: recommendation.initiative.workshopTitle,
+    evidence_brief: recommendation.evidence,
+    recommendation_snapshot: recommendation.initiative,
     audience,
     duration,
     support_option: delivery,
@@ -99,27 +139,37 @@ source: "root-health-v2",
       <section style={styles.card}>
         <p style={styles.kicker}>Presentation Support</p>
 
-        <h1 style={styles.title}>Recovery & Resilience Workshop</h1>
+        <h1 style={styles.title}>{recommendationLoading ? "Checking workforce evidence…" :
+          recommendation?.eligible ? recommendation.initiative.workshopTitle :
+          "Targeted workshop not yet available"}</h1>
 
         <p style={styles.text}>
-          Root has recommended this workshop because workforce data suggests
-          recovery difficulty and burnout remain elevated despite improving
-          stress levels.
+          {recommendation?.eligible
+            ? recommendation.initiative.reason
+            : recommendationError || recommendation?.message ||
+              "Root is reviewing the latest anonymous workforce evidence before recommending an intervention."}
         </p>
+        {recommendation?.eligible ? (
+          <p style={styles.text}>
+            <strong>Evidence:</strong> {recommendation.evidence.primaryConcern}.
+            <strong> Confidence:</strong> {recommendation.evidence.confidenceLabel}.
+            Recorded {recommendation.evidence.baselineParticipants} anonymous baseline participants.
+            <br />Recommendation captured {new Date(recommendation.evidence.observedAt).toLocaleString()}.
+          </p>
+        ) : null}
 
         <h2 style={styles.heading}>Expected Outcomes</h2>
 
         <ul style={styles.list}>
-          <li>Improved recovery awareness</li>
-          <li>Reduced burnout risk</li>
-          <li>Greater workforce resilience</li>
-          <li>Improved support engagement</li>
+          {recommendation?.eligible
+            ? <li>{recommendation.initiative.expectedOutcome}</li>
+            : <li>Root will suggest outcomes once there is enough anonymous workforce evidence.</li>}
         </ul>
 
         <h2 style={styles.heading}>Request Workshop Proposal</h2>
 
         <p style={styles.text}>
-          Submit the details below and Root will prepare a considered workshop
+          Submit the details below and Root will prepare an evidence-informed workshop
           proposal for review.
         </p>
 
@@ -227,7 +277,15 @@ source: "root-health-v2",
 
         {error ? <p style={styles.error}>{error}</p> : null}
 
-        {submitted ? (
+        {submitted && recommendation?.fictional ? (
+          <div style={styles.success}>
+            <h3>Fictional proposal preview — no request sent</h3>
+            <p>{recommendation.initiative.workshopTitle}</p>
+            <p>{recommendation.initiative.reason}</p>
+            <p>Audience: {audience} · Duration: {duration} · Delivery: {deliveryFormat}</p>
+            <button type="button" onClick={() => setSubmitted(false)}>Edit proposal</button>
+          </div>
+        ) : submitted ? (
   <div style={styles.success}>
     <h3 style={{ marginTop: 0 }}>
       Proposal request received ✅
@@ -258,9 +316,9 @@ source: "root-health-v2",
           <button
             style={styles.button}
             onClick={submitRequest}
-            disabled={submitting}
+            disabled={submitting || recommendationLoading || !recommendation?.eligible || Boolean(recommendationError)}
           >
-            {submitting ? "Submitting..." : "Submit Proposal Request"}
+            {submitting ? "Submitting..." : recommendation?.fictional ? "Preview Proposal — no request sent" : "Submit Evidence-Informed Proposal Request"}
           </button>
         )}
       </section>
