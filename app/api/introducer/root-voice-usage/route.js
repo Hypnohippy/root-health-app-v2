@@ -32,7 +32,7 @@ export async function GET(request) {
   const monthStart = new Date(`${monthKey}-01T00:00:00.000Z`);
   monthStart.setUTCDate(monthStart.getUTCDate() - 1);
   const since = monthStart.toISOString();
-  const [policyResult, usageResult, denialResult, allocationResult] = await Promise.all([
+  const [policyResult, usageResult, denialResult, allocationResult, aiResult] = await Promise.all([
     access.admin.from("professional_introducer_voice_policy")
       .select("enabled,server_termination_ready,monthly_budget_gbp,usd_per_gbp,fx_period,fx_source,fx_updated_at,fx_safety_margin_percent,estimated_cost_per_minute_usd,default_sessions_per_24h,default_max_session_seconds,completion_grace_seconds,warning_before_seconds,alert_threshold_percent,updated_at")
       .eq("singleton", true).maybeSingle(),
@@ -45,8 +45,11 @@ export async function GET(request) {
     access.admin.from("professional_introducer_demo_access")
       .select("id,user_id,voice_coach_enabled,voice_sessions_per_24h_override,voice_max_session_seconds_override,expires_at,revoked_at")
       .is("revoked_at", null).gt("expires_at", now.toISOString()),
+    access.admin.from("professional_introducer_ai_usage")
+      .select("user_id,grant_id,kind,reserved_cost_gbp,status,created_at")
+      .gte("created_at", since),
   ]);
-  if (policyResult.error || usageResult.error || denialResult.error || allocationResult.error || !policyResult.data) {
+  if (policyResult.error || usageResult.error || denialResult.error || allocationResult.error || aiResult.error || !policyResult.data) {
     return Response.json({ error: "Voice usage reporting is unavailable." }, { status: 503, headers: noStore });
   }
 
@@ -100,6 +103,10 @@ export async function GET(request) {
     perIntroducer.set(key, current);
   }
 
+  // This category shares the same project ceiling as Realtime Voice.
+  const monthlyAiRows = (aiResult.data || []).filter((row) => londonMonthKey(row.created_at) === monthKey);
+  const playbookAiReservedGbp = monthlyAiRows.reduce((total, row) => total + Number(row.reserved_cost_gbp || 0), 0);
+  reservedCostGbp += playbookAiReservedGbp;
   const monthlyBudgetGbp = Number(policy.monthly_budget_gbp);
   const usedPercent = monthlyBudgetGbp > 0 ? (reservedCostGbp / monthlyBudgetGbp) * 100 : 0;
   const denials = (denialResult?.data || []).filter((row) => {
@@ -118,6 +125,9 @@ export async function GET(request) {
     window: "calendar_month_Europe_London",
     month: monthKey,
     estimatedReservedCostGbp: Number(reservedCostGbp.toFixed(6)),
+    playbookAiReservedGbp: Number(playbookAiReservedGbp.toFixed(6)),
+    playbookAiRequests: monthlyAiRows.length,
+    playbookAiByKind: monthlyAiRows.reduce((counts,row) => ({...counts,[row.kind]:(counts[row.kind]||0)+1}),{}),
     estimatedBudgetRemainingGbp: Number(Math.max(0, monthlyBudgetGbp - reservedCostGbp).toFixed(6)),
     estimatedReservedCostUsd: Number(reservedCostUsd.toFixed(6)),
     actualCostGbp: actualUsageAvailable ? Number(actualCostGbp.toFixed(6)) : null,
@@ -138,7 +148,7 @@ export async function GET(request) {
       actualCostUsd: Number(entry.actualCostUsd.toFixed(6)),
       actualCostGbp: Number(entry.actualCostGbp.toFixed(6)),
     })),
-    note: "Reservations are estimated. Actual provider costs are null unless independently reconciled and recorded; this endpoint does not claim the GBP cap guarantees actual provider spend.",
+    note: "Voice and Playbook reservations share the £10 estimated ceiling. Actual provider costs are not fully reconciled; the GBP reservation ceiling is not a guaranteed provider billing cap.",
   }, { headers: noStore });
 }
 
