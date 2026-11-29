@@ -571,13 +571,7 @@ export default function OrganisationLearningPage() {
   const [selectedInitiatives, setSelectedInitiatives] = useState([]);
   const [initiativeNotes, setInitiativeNotes] = useState("");
 
-  const [selectedWatchItems, setSelectedWatchItems] = useState([
-    "Stress",
-    "Burnout",
-    "Recovery",
-    "Sleep",
-    "Sickness absence",
-  ]);
+  const [selectedWatchItems, setSelectedWatchItems] = useState([]);
 
   const [isDragging, setIsDragging] = useState(false);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
@@ -1139,15 +1133,7 @@ localStorage.setItem(
     safeReviews
   );
 
-  if (
-    latestReview
-      ?.watch_items
-      ?.length
-  ) {
-    setSelectedWatchItems(
-      latestReview.watch_items
-    );
-  }
+  setSelectedWatchItems(Array.isArray(latestReview?.watch_items) ? latestReview.watch_items : []);
 
  setLoading(false);
 }
@@ -1712,6 +1698,7 @@ if (
     const hasContext =
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
+      selectedWatchItems.length > 0 ||
       businessEventNotes.trim() ||
       initiativeNotes.trim();
 
@@ -2332,7 +2319,7 @@ if (secureSetupToken) {
 
     if (!hasAnyMeasure && !hasContext) {
       setErrorMessage(
-        "Please enter at least one business measure, event or initiative before updating the organisation picture."
+        "Please choose an observation priority or enter a business measure, event or initiative before updating the organisation picture."
       );
       return;
     }
