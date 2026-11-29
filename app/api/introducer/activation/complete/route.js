@@ -57,7 +57,7 @@ export async function POST(request) {
       assertion.recipientEmail?.toLowerCase()!==onboarding.contact_email?.toLowerCase() ||
       !sameInstant(assertion.activationExpiresAt,onboarding.activation_expires_at)) return reply({error:"Stored Root authorisation is invalid."},403);
   const signedActivationOrigin=assertion.activationOrigin || assertion.customerOrigin;
-  if(!activationRequestOriginAllowed({requestOrigin,signedActivationOrigin,previewOrigin:previewDeploymentOrigin,previewAllowedOrigins,customerOrigin}))
+  if(!activationRequestOriginAllowed({requestOrigin,signedActivationOrigin,previewOrigin:previewDeploymentOrigin,previewAllowedOrigins:allowedPreviewOrigins,customerOrigin}))
     return reply({error:"This origin is not the signed activation destination."},403);
   let verification;
   try {
