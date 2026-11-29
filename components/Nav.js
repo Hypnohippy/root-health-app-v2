@@ -47,7 +47,7 @@ export default function Nav() {
     },
     ...(identity?.introducerDemo?.enabled
       ? [
-          { href: "/introducer/workplace-overview?section=interventions", label: "Interventions" },
+          { href: "/presentation-support", label: "Interventions" },
           { href: "/introducer/workplace-overview?section=pricing", label: "Pricing" },
         ]
       : [
