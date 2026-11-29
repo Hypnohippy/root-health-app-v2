@@ -7,12 +7,12 @@ BEGIN;
 DO $$
 BEGIN
  IF (SELECT count(*) FROM public.organisations) <> 1
- OR (SELECT count(*) FROM public.organisations WHERE name = 'Northstar Studio') <> 1
+ OR (SELECT count(*) FROM public.organisations WHERE name = 'Northstar Studio (fictional)') <> 1
  THEN RAISE EXCEPTION 'This seed may only run against the isolated Northstar Studio demo database'; END IF;
 END $$;
 
 WITH fictional AS (
- SELECT id FROM public.organisations WHERE name='Northstar Studio'
+ SELECT id FROM public.organisations WHERE name='Northstar Studio (fictional)'
 )
 INSERT INTO public.organisation_learning_reviews
  (id,organisation_id,created_by,review_date,sickness_days,turnover,agency_spend,overtime_hours,vacancies,
@@ -39,7 +39,7 @@ WHERE NOT EXISTS (
 WITH fictional_members AS (
  SELECT m.organisation_id,m.profile_key, row_number() OVER (ORDER BY m.profile_key) AS rn
  FROM public.organisation_members m JOIN public.organisations o ON o.id=m.organisation_id
- WHERE o.name='Northstar Studio' AND m.role='employee' AND m.user_id IS NULL
+ WHERE o.name='Northstar Studio (fictional)' AND m.role='employee' AND m.user_id IS NULL
 ), selected AS (
  SELECT * FROM fictional_members WHERE rn <= 18
 )
@@ -62,7 +62,7 @@ WHERE NOT EXISTS (
 WITH fictional_members AS (
  SELECT m.organisation_id,m.profile_key,row_number() OVER (ORDER BY m.profile_key) AS rn
  FROM public.organisation_members m JOIN public.organisations o ON o.id=m.organisation_id
- WHERE o.name='Northstar Studio' AND m.role='employee' AND m.user_id IS NULL
+ WHERE o.name='Northstar Studio (fictional)' AND m.role='employee' AND m.user_id IS NULL
 )
 INSERT INTO public.voice_sessions
  (id,organisation_id,profile_key,user_id,category,topic,summary,created_at)
