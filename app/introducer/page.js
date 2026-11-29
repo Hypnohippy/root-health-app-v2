@@ -52,6 +52,11 @@ export default function ProfessionalIntroducerGateway() {
           and the fictional Northstar Studio Workplace experience. Root checks
           your access before showing either experience.
         </p>
+        <div style={{ padding: "16px 18px", background: "#eef4e7", borderRadius: 16, marginBottom: 22 }}>
+          <strong>Explore Root interventions without signing in</strong>
+          <p style={{ ...styles.copy, margin: "8px 0 14px", fontSize: 14 }}>Try different fictional workforce patterns and see how Root chooses a targeted workshop. This public showcase contains no real employer data.</p>
+          <Link href="/demo/interventions" style={styles.button}>Open the intervention demo</Link>
+        </div>
         <Link href="/login?next=%2Fintroducer" style={styles.button}>
           Sign in to continue
         </Link>
