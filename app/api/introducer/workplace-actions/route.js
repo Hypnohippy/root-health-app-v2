@@ -32,7 +32,7 @@ function validatedDraft(draft) {
   output.type = types.includes(draft.type) ? draft.type : "action_plan";
   const review = draft.review_date;
   if(review !== "" && review != null) {
-    if(typeof review !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(review) ||
+    if(typeof review !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(review) ||
       !Number.isFinite(Date.parse(review)) || new Date(review).toISOString().slice(0,10)!==review)
       throw new Error("Review date is invalid.");
   }
