@@ -368,6 +368,13 @@ export default function RootLoginClient({ isIntroducerCustomer = false }) {
           </button>
         </form>
 
+        {isIntroducerCustomer ? (
+          <div style={{ background: "#eef4e8", borderRadius: 16, padding: 18, marginTop: 16 }}>
+            <strong>Explore a workshop recommendation without signing in</strong>
+            <p style={{ lineHeight: 1.6, fontSize: 14, color: "#52624e" }}>A fictional, read-only demonstration of how Root selects an intervention from workforce evidence.</p>
+            <a href="/demo/interventions" style={{ ...styles.secondaryButton, display: "inline-block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Open public intervention demo</a>
+          </div>
+        ) : null}
         <div style={styles.actions}>
           {!isIntroducerCustomer && (
             <>
