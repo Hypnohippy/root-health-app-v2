@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
@@ -17,8 +17,59 @@ export default function PresentationSupportPage() {
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
+  const [previewMode, setPreviewMode] = useState("checking");
+
+  // Discover the server-verified restricted demo grant before enabling
+  // any action that might contact the live proposal services.
+  useEffect(() => {
+    let active = true;
+    async function checkDemoGrant() {
+      try {
+        const { data: { session } = {} } = await supabase.auth.getSession();
+        const response = await fetch("/api/introducer/access", {
+          cache: "no-store",
+          headers: session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {},
+        });
+        if (!active) return;
+        const isDemoHost = window.location.hostname === "introducers.roothealth.app" ||
+          window.location.hostname.startsWith("root-health-introducer-demo");
+        if (response.status === 404 && !isDemoHost) {
+          setPreviewMode("live");
+          return;
+        }
+        if (!response.ok) {
+          setPreviewMode("blocked");
+          return;
+        }
+        const access = await response.json();
+        if (!active) return;
+        setPreviewMode(
+          access?.userId === session?.user?.id &&
+          access?.employerAdminAvailable === true &&
+          access?.organisation?.id
+            ? "fictional" : "blocked"
+        );
+      } catch {
+        if (active) setPreviewMode("blocked");
+      }
+    }
+    void checkDemoGrant();
+    return () => { active = false; };
+  }, []);
 
  async function submitRequest() {
+   if (previewMode === "checking" || previewMode === "blocked") {
+     setError("The proposal mode could not be verified. No request was sent.");
+     return;
+   }
+   if (previewMode === "fictional") {
+     // Local-only preview; never call Ops, Formspree or other recipients.
+     setError("");
+     setSubmitted(true);
+     return;
+   }
   setSubmitting(true);
   setError("");
 
@@ -97,7 +148,7 @@ source: "root-health-v2",
   return (
     <main style={styles.page}>
       <section style={styles.card}>
-        <p style={styles.kicker}>Presentation Support</p>
+        <p style={styles.kicker}>Presentation Support{previewMode === "fictional" ? " · Fictional Employer Preview" : ""}</p>
 
         <h1 style={styles.title}>Recovery & Resilience Workshop</h1>
 
@@ -117,6 +168,7 @@ source: "root-health-v2",
         </ul>
 
         <h2 style={styles.heading}>Request Workshop Proposal</h2>
+        {previewMode === "fictional" ? <p style={styles.text}>Demonstration only: preview the proposal choices below. No proposal is sent and no contact will be made.</p> : null}
 
         <p style={styles.text}>
           Submit the details below and Root will prepare a considered workshop
@@ -227,7 +279,20 @@ source: "root-health-v2",
 
         {error ? <p style={styles.error}>{error}</p> : null}
 
-        {submitted ? (
+        {submitted && previewMode === "fictional" ? (
+          <div style={styles.success}>
+            <h3 style={{ marginTop: 0 }}>Fictional workshop proposal preview</h3>
+            <p>No proposal has been submitted and nobody will be contacted.</p>
+            <p><strong>Audience:</strong> {audience}</p>
+            <p><strong>Duration:</strong> {duration}</p>
+            <p><strong>Support option:</strong> {delivery}</p>
+            <p><strong>Delivery format:</strong> {deliveryFormat}</p>
+            {deliveryFormat === "In person" ? <p><strong>Location:</strong> {location || "To be agreed"}</p> : null}
+            <p><strong>Specialist discussion:</strong> {wantsDiscussion ? "Requested in preview" : "Not selected"}</p>
+            <p><strong>Additional notes:</strong> {notes || "None provided"}</p>
+            <button type="button" style={styles.button} onClick={() => setSubmitted(false)}>Edit fictional proposal</button>
+          </div>
+        ) : submitted ? (
   <div style={styles.success}>
     <h3 style={{ marginTop: 0 }}>
       Proposal request received ✅
@@ -258,9 +323,12 @@ source: "root-health-v2",
           <button
             style={styles.button}
             onClick={submitRequest}
-            disabled={submitting}
+            disabled={submitting || previewMode === "checking" || previewMode === "blocked"}
           >
-            {submitting ? "Submitting..." : "Submit Proposal Request"}
+            {previewMode === "fictional" ? "Preview Proposal — no request sent" : 
+             previewMode === "checking" ? "Checking proposal access..." :
+             previewMode === "blocked" ? "Proposal access unavailable" :
+             submitting ? "Submitting..." : "Submit Proposal Request"}
           </button>
         )}
       </section>
