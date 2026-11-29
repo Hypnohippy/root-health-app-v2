@@ -59,7 +59,11 @@ function playbookDisplay(entry) {
   const first = lines.slice(0, 12);
   const titleIndex = first.findIndex((line) => /^\s*(?:\*\*)?Title\s*:\s*/i.test(line));
   const embeddedTitle = titleIndex >= 0
-    ? first[titleIndex].replace(/^\s*(?:\*\*)?Title\s*:\s*/i, "").replace(/\*\*\s*$/, "").trim()
+    ? first[titleIndex]
+        .replace(/^\s*(?:\*\*)?Title\s*:\s*/i, "")
+        .replace(/^(?:\s*\*\*\s*)+/, "")
+        .replace(/(?:\s*\*\*)+\s*$/, "")
+        .trim()
     : "";
   const recordTitle = String(entry?.title || "").trim();
   const useEmbedded = embeddedTitle && embeddedTitle.length <= 160 &&
