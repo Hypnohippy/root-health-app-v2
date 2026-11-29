@@ -31,9 +31,11 @@ function validatedDraft(draft) {
   if(!output.title) throw new Error("An action title is required.");
   output.type = types.includes(draft.type) ? draft.type : "action_plan";
   const review = draft.review_date;
-  if(review !== "" && review != null && (typeof review !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(review) || new Date(review).toISOString?.() === undefined))
-    throw new Error("Review date is invalid.");
-  if(review && new Date(review).toISOString().slice(0,10)!==review) throw new Error("Review date is invalid.");
+  if(review !== "" && review != null) {
+    if(typeof review !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(review) ||
+      !Number.isFinite(Date.parse(review)) || new Date(review).toISOString().slice(0,10)!==review)
+      throw new Error("Review date is invalid.");
+  }
   output.review_date = review || null;
   output.status="planned";
   return output;
