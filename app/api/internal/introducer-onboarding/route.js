@@ -50,6 +50,20 @@ export async function POST(request) {
          assertion.customerSupabaseProjectRef!==INTRODUCER_PREVIEW_SUPABASE_REF) {
         return reply({error:"Signed activation destination does not match the isolated Introducer project."},403);
       }
+      // A replacement may reuse ONLY the same verified invitation identity,
+      // with the exact Root-signed introducer and email, no grant, and expired state.
+      if(assertion.replacement===true && existing) {
+        const eligible=["sent","delivery_uncertain","link_prepared"].includes(existing.state) &&
+          !existing.access_grant_id && Date.parse(existing.activation_expires_at || "")<=Date.now() &&
+          existing.contact_email?.toLowerCase()===assertion.recipientEmail.toLowerCase();
+        if(!eligible || !existing.user_id) return reply({code:"onboarding_exists",error:"Existing invitation requires review before replacement."},409);
+        const {data:known,error:knownError}=await db.auth.admin.getUserById(existing.user_id);
+        if(knownError || known?.user?.email?.toLowerCase()!==assertion.recipientEmail.toLowerCase() ||
+           known.user.user_metadata?.professional_introducer_invite!==true ||
+           known.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
+          return reply({code:"existing_account",error:"Existing Preview identity is not verified for this introducer."},409);
+        return reply({eligible:true,existingInvitedUser:true,verified:!!known.user.email_confirmed_at});
+      }
       if(existing) return reply({code:"onboarding_exists",error:"Introducer onboarding already exists in Preview."},409);
       for(let page=1;page<=50;page++) {
         const {data:users,error:userError}=await db.auth.admin.listUsers({page,perPage:1000});
@@ -87,6 +101,7 @@ export async function POST(request) {
       // Persist the replacement intent before invalidating the prior unconfirmed
       // identity. A retry with this same signed request resumes safely.
       let replacementUserId=existing?.user_id || null;
+      let preserveVerifiedIdentity=false;
       if(body.action==="replace" && existing && !replacementRetry) {
         const replacementValues={commercial_introducer_id:assertion.introducerId,activation_request_id:assertion.requestId,
           assertion_jti:assertion.requestId,signed_assertion:bearer,activation_link_ciphertext:null,
@@ -104,20 +119,29 @@ export async function POST(request) {
       if(body.action==="replace" && replacementUserId) {
         const {data:userData,error:userError}=await db.auth.admin.getUserById(replacementUserId);
         if(!userError && userData?.user) {
-          if(userData.user.email?.toLowerCase()!==existing.contact_email || userData.user.email_confirmed_at ||
-             userData.user.user_metadata?.professional_introducer_invite!==true || userData.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
+          if(userData.user.email?.toLowerCase()!==existing.contact_email ||
+             userData.user.user_metadata?.professional_introducer_invite!==true ||
+             userData.user.user_metadata?.commercial_introducer_id!==assertion.introducerId)
             return reply({error:"The previous invited identity cannot be safely replaced."},409);
-          const {error:deleteError}=await db.auth.admin.deleteUser(replacementUserId,false);
-          if(deleteError) return reply({error:"Replacement intent is saved; removal of the expired unconfirmed identity will retry safely."},503);
+          if(userData.user.email_confirmed_at) {
+            // Verified user is NEVER deleted. Reissue recovery for this exact
+            // pre-existing identity instead of inviting a duplicate.
+            preserveVerifiedIdentity=true;
+          } else {
+            const {error:deleteError}=await db.auth.admin.deleteUser(replacementUserId,false);
+            if(deleteError) return reply({error:"Replacement intent is saved; removal of the expired unconfirmed identity will retry safely."},503);
+          }
         } else {
           const {data:page,error:listError}=await db.auth.admin.listUsers({page:1,perPage:1000});
           if(listError || page?.users?.some(user=>user.id===replacementUserId || user.email?.toLowerCase()===existing.contact_email))
             return reply({error:"Replacement identity state is ambiguous; Root review is required."},503);
         }
-        replacementUserId=null;
-        await db.from("professional_introducer_onboarding").update({user_id:null,updated_at:new Date().toISOString()})
-          .eq("id",existing.id).eq("state","replacement_pending");
-        existing.user_id=null;
+        if(!preserveVerifiedIdentity) {
+          replacementUserId=null;
+          await db.from("professional_introducer_onboarding").update({user_id:null,updated_at:new Date().toISOString()})
+            .eq("id",existing.id).eq("state","replacement_pending");
+          existing.user_id=null;
+        }
       }
       let row=existing;
       let actionLink=null;
@@ -134,19 +158,27 @@ export async function POST(request) {
         for(let page=1;page<=50;page++) {
           const {data:userPage,error:userListError}=await db.auth.admin.listUsers({page,perPage:1000});
           if(userListError || !Array.isArray(userPage?.users)) throw new Error("Preview Auth identities could not be checked.");
-          if(userPage.users.some(user=>user.email?.toLowerCase()===assertion.recipientEmail)) return reply({error:"This email already has an account in the isolated Preview. Root must resolve the identity collision before inviting."},409);
+          if(userPage.users.some(user=>user.email?.toLowerCase()===assertion.recipientEmail &&
+               !(preserveVerifiedIdentity && user.id===replacementUserId)))
+            return reply({error:"This email already has an account in the isolated Preview. Root must resolve the identity collision before inviting."},409);
           if(userPage.users.length<1000) break;
           if(page===50) throw new Error("Preview Auth identity search could not confirm uniqueness.");
         }
-        const {data:linkData,error:linkError}=await db.auth.admin.generateLink({type:"invite",email:assertion.recipientEmail,options:{
-          redirectTo:`${activationOrigin}/reset-password?next=%2Fintroducer`,
-          data:{professional_introducer_invite:true,commercial_introducer_id:assertion.introducerId},
-        }});
-        if(linkError || !linkData?.user?.id || !linkData?.properties?.action_link || linkData.user.email?.toLowerCase()!==assertion.recipientEmail) throw new Error("A unique verified-email invitation could not be prepared.");
+        const linkType=preserveVerifiedIdentity ? "recovery" : "invite";
+        const options={redirectTo:`${activationOrigin}/reset-password?next=%2Fintroducer`};
+        if(!preserveVerifiedIdentity) options.data={professional_introducer_invite:true,commercial_introducer_id:assertion.introducerId};
+        const {data:linkData,error:linkError}=await db.auth.admin.generateLink({
+          type:linkType,email:assertion.recipientEmail,options,
+        });
+        if(linkError || !linkData?.user?.id || !linkData?.properties?.action_link ||
+           linkData.user.email?.toLowerCase()!==assertion.recipientEmail ||
+           (preserveVerifiedIdentity && linkData.user.id!==replacementUserId))
+          throw new Error("A unique verified-email invitation could not be prepared.");
         actionLink=linkData.properties.action_link;
-        if(!validatePreviewActivationLink(actionLink,{previewOrigin:previewUrl.origin,activationOrigin,previewSupabaseRef:INTRODUCER_PREVIEW_SUPABASE_REF}) ||
+        if(!validatePreviewActivationLink(actionLink,{previewOrigin:previewUrl.origin,activationOrigin,
+            previewSupabaseRef:INTRODUCER_PREVIEW_SUPABASE_REF,expectedType:linkType}) ||
            new URL(actionLink).origin!==new URL(String(process.env.NEXT_PUBLIC_SUPABASE_URL || "")).origin) {
-          await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
+          if(!preserveVerifiedIdentity) await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
           throw new Error("Supabase generated an invitation with an unexpected redirect.");
         }
         const rowValues={commercial_introducer_id:assertion.introducerId,activation_request_id:assertion.requestId,assertion_jti:assertion.requestId,
@@ -170,7 +202,8 @@ export async function POST(request) {
           // durable onboarding record cannot be committed, remove only this
           // just-created, still-unconfirmed identity carrying our exact marker.
           const {data:userData}=await db.auth.admin.getUserById(linkData.user.id).catch(()=>({data:null}));
-          if(userData?.user?.email_confirmed_at==null && userData?.user?.user_metadata?.professional_introducer_invite===true &&
+          if(!preserveVerifiedIdentity && userData?.user?.email_confirmed_at==null &&
+             userData?.user?.user_metadata?.professional_introducer_invite===true &&
              userData?.user?.user_metadata?.commercial_introducer_id===assertion.introducerId) {
             await db.auth.admin.deleteUser(linkData.user.id,false).catch(()=>{});
           }

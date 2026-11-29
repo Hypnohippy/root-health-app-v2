@@ -36,7 +36,7 @@ export async function POST(request) {
   }
   if(new Date(onboarding.activation_expires_at).getTime()<=Date.now()) return reply({error:"This activation link has expired. Root must review and replace it."},410);
   const secret=String(process.env.ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET || "");
-  const assertion=verifyOnboardingAssertion(onboarding.signed_assertion,secret);
+  const assertion=verifyOnboardingAssertion(onboarding.signed_assertion,secret,Date.now(),{storedForCompletion:true});
   const verifyUrl=String(process.env.ROOT_INTRODUCER_COMMERCIAL_VERIFY_URL || "");
   let rootUrl;
   try { rootUrl=validateCommercialCallbackUrl(verifyUrl,parseExactHttpsOrigins(process.env.ROOT_INTRODUCER_ALLOWED_CALLBACK_ORIGINS)); }
