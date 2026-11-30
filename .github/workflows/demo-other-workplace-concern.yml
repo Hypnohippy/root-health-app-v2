@@ -1,0 +1,20 @@
+name: Demo custom concern
+on:
+  pull_request:
+    paths:
+      - "components/IntroducerInterventionShowcase.js"
+      - "lib/introducerInterventionShowcase.js"
+      - "tests/demo-other-workplace-concern.test.mjs"
+      - ".github/workflows/demo-other-workplace-concern.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run custom concern regression
+        run: node --experimental-default-type=module --test tests/demo-other-workplace-concern.test.mjs tests/broader-introducer-intervention-scenarios.test.mjs
