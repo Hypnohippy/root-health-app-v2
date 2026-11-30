@@ -56,17 +56,9 @@ alter table public.organisation_intervention_reflections enable row level securi
 -- Employees can only see their own optional response; HR cannot inspect individual entries.
 create policy organisation_intervention_reflections_own_select on public.organisation_intervention_reflections
  for select to authenticated using(user_id=(select auth.uid()));
-create policy organisation_intervention_reflections_own_insert on public.organisation_intervention_reflections
- for insert to authenticated with check (
- user_id=(select auth.uid()) and exists (
- select 1 from public.organisation_members m join public.organisation_actions a on a.id=action_id
- join public.organisation_intervention_deliveries d on d.action_id=a.id
- where m.organisation_id=organisation_intervention_reflections.organisation_id
- and m.user_id=(select auth.uid()) and a.organisation_id=m.organisation_id
- and a.completed_date is not null and a.status in ('in_review','completed')
- and d.delivery_status in ('delivered','partially_delivered')
- and current_date between (a.completed_date+7) and (a.completed_date+60)));
-grant select,insert on public.organisation_intervention_reflections to authenticated;
+-- No direct INSERT grant. Private submissions go through a membership-checking,
+-- rate-limited security-definer function and are never exposed to HR as rows.
+grant select on public.organisation_intervention_reflections to authenticated;
 
 -- Security definer used only for aggregate-only reporting; explicit HR membership is enforced.
 -- Suppress *all* counts when any response category would contain 1-4 people.
@@ -107,3 +99,102 @@ begin
 end $$;
 revoke all on function public.intervention_reflection_aggregate(uuid) from public,anon;
 grant execute on function public.intervention_reflection_aggregate(uuid) to authenticated;
+
+-- Only an authenticated HR admin of the SAME organisation can confirm delivery.
+-- The action and delivery metadata update atomically.
+create or replace function public.record_intervention_delivery(
+ p_action_id uuid, p_date date, p_review date, p_format text,
+ p_provider text, p_status text, p_attendance integer, p_coverage text)
+returns void language plpgsql security definer
+set search_path = public, pg_temp as $$
+declare selected public.organisation_actions%rowtype;
+begin
+ select * into selected from public.organisation_actions where id=p_action_id for update;
+ if auth.uid() is null or selected.id is null or selected.type<>'intervention'
+    or not exists(select 1 from public.organisation_members m
+       where m.organisation_id=selected.organisation_id and m.user_id=auth.uid()
+       and m.role in ('organisation_admin','hr_admin')) then
+  raise exception 'Not authorised' using errcode='42501';
+ end if;
+ if selected.status='cancelled' or selected.completed_date is not null then
+  raise exception 'Delivery already closed; use the correction process';
+ end if;
+ if p_date is null or p_date>current_date or p_date<selected.start_date
+   or p_review is null or p_review<=p_date
+   or p_format not in ('online','in_person')
+   or p_provider not in ('company','root_or_external')
+   or p_status not in ('delivered','partially_delivered','not_delivered')
+   or p_coverage not in ('full','partial','not_confirmed')
+   or p_attendance<0 or p_attendance>100000
+   or (p_status='not_delivered' and p_attendance is not null)
+   or (p_status='delivered' and p_attendance is null) then
+  raise exception 'Invalid intervention delivery record';
+ end if;
+ update public.organisation_actions set completed_date=p_date,review_date=p_review,
+   status=case when p_status='not_delivered' then 'cancelled' else 'in_review' end,
+   outcome_status=case when p_status='not_delivered' then 'inconclusive' else 'pending' end
+   where id=p_action_id and organisation_id=selected.organisation_id;
+ insert into public.organisation_intervention_deliveries
+   (action_id,organisation_id,delivery_format,delivered_by,delivery_status,
+    attendance_count,coverage,recorded_by)
+ values(p_action_id,selected.organisation_id,p_format,p_provider,p_status,
+    p_attendance,p_coverage,auth.uid());
+end $$;
+revoke all on function public.record_intervention_delivery(uuid,date,date,text,text,text,integer,text) from public,anon;
+grant execute on function public.record_intervention_delivery(uuid,date,date,text,text,text,integer,text) to authenticated;
+
+-- Called after a successful normal employee check-in. Never provides names,
+-- contact details, health scores or per-person attendance to the employer.
+create or replace function public.intervention_reflection_candidate(p_organisation_id uuid)
+returns jsonb language plpgsql stable security definer
+set search_path = public, pg_temp as $$
+declare result jsonb;
+begin
+ if auth.uid() is null then raise exception 'Authentication required' using errcode='42501'; end if;
+ select jsonb_build_object('action_id',a.id,'title',left(a.title,120))
+ into result
+ from public.organisation_actions a
+ join public.organisation_intervention_deliveries d on d.action_id=a.id
+ join public.organisation_members m on m.organisation_id=a.organisation_id and m.user_id=auth.uid()
+ where a.organisation_id=p_organisation_id
+ and a.completed_date is not null and a.status in ('in_review','completed')
+ and current_date between a.completed_date+7 and a.completed_date+60
+ and d.delivery_status in ('delivered','partially_delivered')
+ and exists(select 1 from public.wellbeing_assessments wa
+    where wa.organisation_id=a.organisation_id and wa.profile_key=m.profile_key
+      and wa.assessment_type='checkin' and wa.created_at>=now()-interval '2 hours'
+      and wa.created_at::date>=a.completed_date)
+ and not exists(select 1 from public.organisation_intervention_reflections f
+    where f.action_id=a.id and f.user_id=auth.uid())
+ order by a.completed_date desc,a.id desc limit 1;
+ return result;
+end $$;
+revoke all on function public.intervention_reflection_candidate(uuid) from public,anon;
+grant execute on function public.intervention_reflection_candidate(uuid) to authenticated;
+
+create or replace function public.submit_intervention_reflection(p_action_id uuid,p_response text)
+returns void language plpgsql security definer
+set search_path = public, pg_temp as $$
+declare selected public.organisation_actions%rowtype;
+begin
+ if auth.uid() is null or p_response not in ('used','not_yet','not_useful','did_not_attend')
+ then raise exception 'Invalid optional reflection' using errcode='42501'; end if;
+ select * into selected from public.organisation_actions a where a.id=p_action_id;
+ if selected.id is null or not exists(
+   select 1 from public.organisation_members m
+   join public.organisation_intervention_deliveries d on d.action_id=p_action_id
+   where m.organisation_id=selected.organisation_id and m.user_id=auth.uid()
+   and d.delivery_status in ('delivered','partially_delivered')
+   and selected.completed_date is not null
+   and selected.status in ('in_review','completed')
+   and current_date between selected.completed_date+7 and selected.completed_date+60
+   and exists(select 1 from public.wellbeing_assessments wa
+       where wa.organisation_id=selected.organisation_id and wa.profile_key=m.profile_key
+       and wa.assessment_type='checkin' and wa.created_at>=now()-interval '2 hours'
+       and wa.created_at::date>=selected.completed_date)
+ ) then raise exception 'Reflection not available' using errcode='42501'; end if;
+ insert into public.organisation_intervention_reflections(organisation_id,action_id,user_id,response)
+ values(selected.organisation_id,p_action_id,auth.uid(),p_response);
+end $$;
+revoke all on function public.submit_intervention_reflection(uuid,text) from public,anon;
+grant execute on function public.submit_intervention_reflection(uuid,text) to authenticated;
