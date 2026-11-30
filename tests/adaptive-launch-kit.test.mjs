@@ -67,5 +67,5 @@ test("live and demo Launch Kit expose explicitly refreshed and timestamped data"
  const source=readFileSync(new URL("../app/launch-kit/page.js",import.meta.url),"utf8");
  assert.match(source,/setLastRefreshedAt\(new Date\(\)\.toISOString\(\)\)/);
  assert.match(source,/Refresh latest data/);
- assert.match(source,/latestOrganisation/);
+ assert.match(source,/buildLaunchMaterial/);
 });
