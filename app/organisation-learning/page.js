@@ -1,6 +1,7 @@
 "use client";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
+import { latestRecordedFictionalMeasures } from "../../lib/introducerDemoMeasureHistory.js";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -564,6 +565,7 @@ export default function OrganisationLearningPage() {
 
   const [dataMethod, setDataMethod] = useState("manual");
   const [measures, setMeasures] = useState(EMPTY_MEASURES);
+  const [demoPreviousMeasures, setDemoPreviousMeasures] = useState(null);
 
   const [selectedEvents, setSelectedEvents] = useState([]);
   const [businessEventNotes, setBusinessEventNotes] = useState("");
@@ -638,6 +640,9 @@ export default function OrganisationLearningPage() {
       setRequiresPassword(false);
       setReviewHistory(reviews);
       setPreviousReview(reviews[0] || null);
+      const recordedFictionalMeasures = latestRecordedFictionalMeasures(reviews);
+      setDemoPreviousMeasures(recordedFictionalMeasures);
+      setMeasures(recordedFictionalMeasures);
       setSelectedWatchItems(Array.isArray(reviews[0]?.watch_items) ? reviews[0].watch_items : []);
       setLoading(false);
       return;
@@ -1360,31 +1365,19 @@ const reflection = useMemo(
   }
 
   function copyPreviousMeasures() {
+    // Latest demo review may contain only observation priorities.
+    if (membership?.isIntroducerDemo && demoPreviousMeasures) {
+      setMeasures({ ...demoPreviousMeasures });
+      setDataMethod("manual");
+      return;
+    }
     if (!previousReview) return;
-
-    setMeasures({
-      sickness_days:
-        previousReview.sickness_days === null
-          ? ""
-          : String(previousReview.sickness_days),
-      turnover:
-        previousReview.turnover === null
-          ? ""
-          : String(previousReview.turnover),
-      agency_spend:
-        previousReview.agency_spend === null
-          ? ""
-          : String(previousReview.agency_spend),
-      overtime_hours:
-        previousReview.overtime_hours === null
-          ? ""
-          : String(previousReview.overtime_hours),
-      vacancies:
-        previousReview.vacancies === null
-          ? ""
-          : String(previousReview.vacancies),
-    });
-
+    setMeasures(Object.fromEntries(
+      Object.keys(EMPTY_MEASURES).map(key => {
+        const value = previousReview?.[key];
+        return [key, value === null || value === undefined ? "" : String(value)];
+      })
+    ));
     setDataMethod("manual");
   }
 
@@ -2482,7 +2475,14 @@ if (secureSetupToken) {
     setPreviousReview(data);
     if (!membership?.isIntroducerDemo) setReviewHistory((current) => [data, ...current]);
 
-    setMeasures(EMPTY_MEASURES);
+    // Demo figures persist across review entries and remain editable.
+    if (membership?.isIntroducerDemo) {
+      const confirmed = latestRecordedFictionalMeasures([data, ...reviewHistory]);
+      setMeasures(confirmed);
+      setDemoPreviousMeasures(confirmed);
+    } else {
+      setMeasures(EMPTY_MEASURES);
+    }
     setSelectedEvents([]);
     setBusinessEventNotes("");
     setSelectedInitiatives([]);
@@ -3801,6 +3801,13 @@ window.scrollTo({
                     <div>
                       <p className="sectionLabel">Business measures</p>
                       <h2>Current organisation figures</h2>
+                      {membership?.isIntroducerDemo ? (
+                        <p style={{ color: "#2b6047", fontWeight: 700 }}>
+                          Fictional figures restored from Northstar Studio's recorded reviews.
+                          Edit them and save a new review to test business movement.
+                          They are never used as real customer figures.
+                        </p>
+                      ) : null}
 
                       <p>
                         Enter or review the figures available to your
@@ -3814,7 +3821,7 @@ window.scrollTo({
                         type="button"
                         onClick={copyPreviousMeasures}
                       >
-                        Use previous figures
+                        {membership?.isIntroducerDemo ? "Restore saved fictional figures" : "Use previous figures"}
                       </button>
                     )}
                   </div>
@@ -3824,7 +3831,7 @@ window.scrollTo({
                       label="Sickness days"
                       name="sickness_days"
                       value={measures.sickness_days}
-                      previousValue={previousReview?.sickness_days}
+                      previousValue={membership?.isIntroducerDemo ? demoPreviousMeasures?.sickness_days : previousReview?.sickness_days}
                       onChange={handleMeasureChange}
                     />
 
@@ -3832,7 +3839,7 @@ window.scrollTo({
                       label="Employee turnover"
                       name="turnover"
                       value={measures.turnover}
-                      previousValue={previousReview?.turnover}
+                      previousValue={membership?.isIntroducerDemo ? demoPreviousMeasures?.turnover : previousReview?.turnover}
                       onChange={handleMeasureChange}
                     />
 
@@ -3840,7 +3847,7 @@ window.scrollTo({
                       label="Agency spend"
                       name="agency_spend"
                       value={measures.agency_spend}
-                      previousValue={previousReview?.agency_spend}
+                      previousValue={membership?.isIntroducerDemo ? demoPreviousMeasures?.agency_spend : previousReview?.agency_spend}
                       onChange={handleMeasureChange}
                       currency
                     />
@@ -3849,7 +3856,7 @@ window.scrollTo({
                       label="Overtime hours"
                       name="overtime_hours"
                       value={measures.overtime_hours}
-                      previousValue={previousReview?.overtime_hours}
+                      previousValue={membership?.isIntroducerDemo ? demoPreviousMeasures?.overtime_hours : previousReview?.overtime_hours}
                       onChange={handleMeasureChange}
                     />
 
@@ -3857,7 +3864,7 @@ window.scrollTo({
                       label="Current vacancies"
                       name="vacancies"
                       value={measures.vacancies}
-                      previousValue={previousReview?.vacancies}
+                      previousValue={membership?.isIntroducerDemo ? demoPreviousMeasures?.vacancies : previousReview?.vacancies}
                       onChange={handleMeasureChange}
                     />
                   </div>
