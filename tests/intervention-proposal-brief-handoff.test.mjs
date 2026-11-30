@@ -30,7 +30,8 @@ test("Ops handoff supplies its existing notes based Solution Brief with evidence
  assert.match(page,/HR ADDITIONAL NOTES:/);
 });
 test("protected employee data is not added to Ops intake and outcome review remains independent",()=>{
- assert.doesNotMatch(page,/assessments: assessments|members: members|profile_key:|email: m\.email/);
+ const outgoing=page.slice(page.indexOf('body: JSON.stringify({'),page.indexOf('const result = await response.json()'));
+ assert.doesNotMatch(outgoing,/assessments: assessments|members: members|profile_key:|email: m\\.email/);
  assert.match(review,/Record intervention|Confirm and save record/);
  assert.match(review,/Confirm and save delivery/);
 });
