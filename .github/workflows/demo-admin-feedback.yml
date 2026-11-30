@@ -1,0 +1,19 @@
+name: Demo admin intervention feedback summary
+on:
+  pull_request:
+    paths:
+      - "app/intervention-review/page.js"
+      - "tests/demo-delivery-reflection.test.mjs"
+      - ".github/workflows/demo-admin-feedback.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Confirm no-write fictional HR tally and existing outcome evaluator
+        run: node --experimental-default-type=module --test tests/demo-delivery-reflection.test.mjs tests/demo-intervention-review.test.mjs
