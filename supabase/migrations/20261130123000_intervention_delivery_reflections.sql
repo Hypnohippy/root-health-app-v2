@@ -39,6 +39,7 @@ create policy organisation_intervention_deliveries_hr_update on public.organisat
  where m.organisation_id=organisation_intervention_deliveries.organisation_id
  and m.user_id=(select auth.uid()) and m.role in ('organisation_admin','hr_admin')
  and a.organisation_id=organisation_intervention_deliveries.organisation_id and a.type='intervention'));
+revoke all on public.organisation_intervention_deliveries from public, anon, authenticated;
 grant select,insert,update on public.organisation_intervention_deliveries to authenticated;
 
 create table if not exists public.organisation_intervention_reflections (
@@ -58,6 +59,7 @@ create policy organisation_intervention_reflections_own_select on public.organis
  for select to authenticated using(user_id=(select auth.uid()));
 -- No direct INSERT grant. Private submissions go through a membership-checking,
 -- rate-limited security-definer function and are never exposed to HR as rows.
+revoke all on public.organisation_intervention_reflections from public, anon, authenticated;
 grant select on public.organisation_intervention_reflections to authenticated;
 
 -- Security definer used only for aggregate-only reporting; explicit HR membership is enforced.
