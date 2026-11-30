@@ -113,8 +113,8 @@ export default function PresentationSupportPage() {
       `LOCATION: ${deliveryFormat==="In person"?(location.trim()||"To confirm"):"Online"}`,
       "MEASUREMENT: Agree the primary anonymous wellbeing outcome before delivery; compare privacy-safe follow-up check-ins after confirmed delivery. Workshop feedback is separate evidence, not proof of cause.",
       "CONTENT GUARDRAIL: Do not invent workforce statistics, individual health findings, attendance or proven outcomes.",
-      notes.trim()?`HR ADDITIONAL NOTES: ${notes.trim()}`:"",
-    ].filter(Boolean).join("\n\n");
+      notes.trim()?`HR ADDITIONAL NOTES: ${notes.trim().slice(0,1200)}`:"",
+    ].filter(Boolean).join("\n\n").slice(0,5800);
   }
 
  async function submitRequest() {
