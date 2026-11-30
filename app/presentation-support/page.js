@@ -103,6 +103,7 @@ export default function PresentationSupportPage() {
       .map(item=>item.label.trim().slice(0,100)).filter(Boolean);
     return [
       `RECOMMENDED INTERVENTION: ${recommendation.workshopTitle}`,
+      `PROPOSAL REFERENCE: ${proposalReference || "Not available"}`,
       `ROOT REASON: ${recommendation.reason}`,
       `INTENDED OUTCOME: ${recommendation.expectedOutcome}`,
       `WORKSHOP CONTEXT: ${recommendation.workshopDescription||"To confirm with HR"}`,
@@ -113,7 +114,7 @@ export default function PresentationSupportPage() {
       "MEASUREMENT: Agree the primary anonymous wellbeing outcome before delivery; compare privacy-safe follow-up check-ins after confirmed delivery. Workshop feedback is separate evidence, not proof of cause.",
       "CONTENT GUARDRAIL: Do not invent workforce statistics, individual health findings, attendance or proven outcomes.",
       notes.trim()?`HR ADDITIONAL NOTES: ${notes.trim()}`:"",
-    ].filter(Boolean).join("\\n\\n");
+    ].filter(Boolean).join("\n\n");
   }
 
  async function submitRequest() {
