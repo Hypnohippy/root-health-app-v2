@@ -12,7 +12,8 @@ import { supabase } from "../../lib/supabase";
 export default function PresentationSupportPage() {
   const [recommendation, setRecommendation] = useState(null);
   const [priorityFocus, setPriorityFocus] = useState([]);
-  const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
+  const [interventionPathway, setInterventionPathway] = useState(null);
+  const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation" && interventionPathway?.workshopAppropriate === true;
   const [organisationName, setOrganisationName] = useState("");
   const [loadingRecommendation, setLoadingRecommendation] = useState(true);
   const [recommendationError, setRecommendationError] = useState("");
@@ -70,6 +71,7 @@ export default function PresentationSupportPage() {
           // from the active organisation and show the CURRENT recommendation.
           setRecommendation(snapshot.initiative);
           setPriorityFocus(snapshot.priorityFocus || []);
+          setInterventionPathway(snapshot.interventionPathway || null);
           setOrganisationName(org.name || "");
         }
       } catch (error) {
@@ -252,6 +254,15 @@ source: "root-health-v2",
           )}
         </div>
 
+        {interventionPathway ? <section style={{padding:18,borderRadius:18,background:"#f5f8f2",border:"1px solid #d5e0d9",marginTop:18}}>
+          <h2 style={{...styles.heading,marginTop:0}}>Recommended action pathway</h2>
+          <p style={styles.text}><strong>{interventionPathway.title}</strong></p>
+          <p style={styles.text}>{interventionPathway.rationale}</p>
+          <p style={styles.text}><strong>Workplace action:</strong> {interventionPathway.organisationalAction}</p>
+          <p style={styles.text}><strong>Workshop:</strong> {interventionPathway.workshopAppropriate ? interventionPathway.workshopTitle : "Not automatically recommended. HR should review the organisational concern before commissioning a workshop."}</p>
+          {interventionPathway.reviewRequired ? <p style={styles.text}>HR review is required. Employer-reported concerns are not proof of employee wellbeing causes.</p> : null}
+        </section> : null}
+
         <h2 style={styles.heading}>Expected Outcomes</h2>
 
         <ul style={styles.list}>
@@ -399,7 +410,7 @@ source: "root-health-v2",
             {submitting ? "Submitting..." : "Submit Proposal Request"}
           </button>
         )}
-        </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
+        </> : <p style={styles.text}>A workshop proposal is unavailable at this stage. Root may need stronger anonymous workforce evidence or an HR-led organisational review before any workshop is proposed.</p>}
         </> : null}
       </section>
       </main>
