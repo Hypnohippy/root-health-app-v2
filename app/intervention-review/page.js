@@ -19,6 +19,7 @@ export default function InterventionReviewsPage(){
   const [editing,setEditing]=useState(false);
   const [draft,setDraft]=useState(initial());
   const [busy,setBusy]=useState(false);
+  const [completion,setCompletion]=useState(null);
 
   async function getAccess(){
     const identity=await getRootIdentity();
@@ -67,6 +68,23 @@ export default function InterventionReviewsPage(){
     }catch(e){setError(e.message||"Root could not save the record.");}
     finally{setBusy(false);}
   }
+  async function recordCompletion(){
+    if(!completion||busy)return;
+    setBusy(true);setError("");setMessage("");
+    try{
+      const access=await getAccess();
+      if(!completion.date || completion.date>today() || completion.date<completion.startDate)throw new Error("Enter the actual completion date (not before the planned start or in the future).");
+      if(!completion.reviewDate || completion.reviewDate<=completion.date)throw new Error("The observation review date must be after delivery.");
+      const response=await fetch(`/api/organisation/actions?organisation_id=${encodeURIComponent(access.organisationId)}`,{
+        method:"PATCH",headers:{"content-type":"application/json",authorization:`Bearer ${access.token}`},
+        body:JSON.stringify({id:completion.id,action:{completed_date:completion.date,review_date:completion.reviewDate,status:"in_review",outcome_status:"pending"}}),
+      });
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"Could not update the recorded delivery date.");
+      setCompletion(null);await load();setMessage("Actual delivery recorded. Root will observe existing check-ins when the review period ends.");
+    }catch(e){setError(e.message||"Unable to record delivery.");}
+    finally{setBusy(false);}
+  }
   const change=(key,value)=>setDraft(current=>({...current,[key]:value}));
   return <RootAtmosphere type="coach"><Nav/><main className="shell">
     <a className="back" href="/org-insights">← Workplace Dashboard</a>
@@ -97,6 +115,15 @@ export default function InterventionReviewsPage(){
           <div className="mini"><span>Delivery: {review.deliveryDate||"Not recorded"}</span><span>Review: {review.reviewDate||"Not scheduled"}</span><span>Record: {review.actionStatus||"Unknown"}</span></div>
           {review.count!==null?<div className="measures"><div><small>Before</small><strong>{review.before}/10</strong></div><div><small>Follow-up</small><strong>{review.after}/10</strong></div><div><small>Movement</small><strong>{review.change>0?"+":""}{review.change}</strong></div><div><small>Paired check-ins</small><strong>{review.count}</strong></div></div>:null}
           <p>{review.summary}</p><p className="disclaimer">{review.comparison}</p>
+          {!review.deliveryDate && review.actionStatus!=="cancelled" ? (
+            <button type="button" className="secondary" onClick={()=>setCompletion({id:review.id,date:today(),reviewDate:review.reviewDate||"",startDate:review.startDate||""})}>Record actual delivery</button>
+          ):null}
+          {completion?.id===review.id?<div className="completion">
+            <label>Actual completion date<input type="date" max={today()} value={completion.date} onChange={event=>setCompletion(current=>({...current,date:event.target.value}))}/></label>
+            <label>Evidence review date<input type="date" value={completion.reviewDate} onChange={event=>setCompletion(current=>({...current,reviewDate:event.target.value}))}/></label>
+            <button type="button" disabled={busy} onClick={recordCompletion}>Save completion</button>
+            <button type="button" className="secondary" onClick={()=>setCompletion(null)}>Cancel</button>
+          </div>:null}
           {review.recordedOutcome&&review.recordedOutcome!=="not_reviewed"?<p className="disclaimer">HR-recorded outcome: {review.recordedOutcome.replaceAll("_"," ")} (not independent proof)</p>:null}
         </article>)}</div>
       ):<p>No intervention records yet. Record the first planned intervention and its intended outcome before delivery; Root will then observe the normal check-in evidence when a valid review window is available.</p>}
@@ -107,6 +134,7 @@ export default function InterventionReviewsPage(){
       .hero{background:linear-gradient(115deg,#edf5ed,#f8f6ef)}.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:11px;font-weight:850;color:#637c6c}.hero h1{font:500 clamp(36px,6vw,57px)/1.1 Georgia,serif;margin:8px 0 15px}.hero p:not(.eyebrow){max-width:730px;line-height:1.65}
       .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}button{border:0;border-radius:999px;padding:13px 20px;background:#254b3b;color:white;cursor:pointer;font-weight:800}button.secondary{color:#254b3b;background:#e6eee6}button:disabled{opacity:.5}
       .card h2{font:500 27px Georgia,serif;margin:5px 0 13px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:20px}.fields label{display:grid;gap:7px;font-size:13px;font-weight:750}.fields input,.fields select,.fields textarea{font:inherit;padding:12px;border:1px solid #b7cbbb;border-radius:12px;background:white;color:#20392e}.wide{grid-column:1/-1}.fields textarea{min-height:82px}
+      .completion{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px 0}.completion label{display:grid;gap:5px;font-size:12px}.completion input{padding:10px;border:1px solid #b7cbbb;border-radius:10px}
       .support,.disclaimer{font-size:13px;line-height:1.6;color:#67766a}.sectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.list{display:grid;gap:14px}.review{border:1px solid #dae7dc;background:#f8faf7;border-radius:18px;padding:20px}.review h3{margin:0 0 5px;font:500 21px Georgia,serif}.review p{line-height:1.6}.status{border-radius:50px;background:#e4efe5;padding:8px 12px;color:#315b41;font-size:12px}.mini{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;color:#617366;font-size:12px}.measures{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}.measures div{padding:13px;background:#e8f1e7;border-radius:12px}.measures small{display:block;color:#637568;font-size:11px}.measures strong{font-size:20px}.error{padding:14px;border-radius:12px;background:#ffebe7;color:#82372e}.notice{padding:14px;border-radius:12px;background:#e7f2e7}
       @media(max-width:680px){.fields{grid-template-columns:1fr}.measures{grid-template-columns:repeat(2,1fr)}.hero,.card{padding:19px}}
     `}</style>
