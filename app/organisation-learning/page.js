@@ -2314,6 +2314,7 @@ if (secureSetupToken) {
     const hasContext =
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
+      selectedWatchItems.length > 0 ||
       businessEventNotes.trim() ||
       initiativeNotes.trim();
 
@@ -2325,6 +2326,7 @@ if (secureSetupToken) {
     }
 
     setSaving(true);
+    setReviewComplete(false);
     setMessage("");
     setErrorMessage("");
 
@@ -2360,7 +2362,7 @@ if (secureSetupToken) {
       console.error("Organisation review save error:", error);
 
       setErrorMessage(
-        "Root could not save this review. Please check that the organisation_learning_reviews table has been created."
+        error?.message || "Root could not save your organisation review. Please try again."
       );
 
       setSaving(false);
@@ -2379,8 +2381,9 @@ if (secureSetupToken) {
     resetSpreadsheet();
     setDataMethod("manual");
 
-    setMessage("");
-setReviewComplete(true);
+    setSelectedWatchItems(Array.isArray(data?.watch_items) ? data.watch_items : selectedWatchItems);
+    setMessage("Review saved and verified. Your selected observation priorities will be carried into Root's future workplace reviews.");
+    setReviewComplete(true);
 
 setSaving(false);
 
@@ -3927,13 +3930,22 @@ window.scrollTo({
   {saving
   ? isOnboarding
     ? "Creating your Root organisation..."
-    : "Updating organisation picture..."
+    : "Saving and verifying your selections..."
   : isOnboarding
     ? onboardingAccessPath === "paid"
       ? "Create Organisation & Begin Root Workplace"
       : "Create Organisation & Begin 60-Day Pilot"
-    : "Update Organisation Picture"}
+    : "Save Organisation Learning Review"}
 </button>
+              <div role="status" aria-live="polite" style={{ marginTop: 12, fontWeight: 700, lineHeight: 1.5 }}>
+                {saving ? "Saving your review and checking that it was recorded…" : null}
+                {!saving && reviewComplete ? "✓ Review saved. Your selected priorities have been retained." : null}
+              </div>
+              {errorMessage ? (
+                <p role="alert" style={{ marginTop: 12, color: "#8e2929", fontWeight: 700 }}>
+                  {errorMessage}
+                </p>
+              ) : null}
             </div>
 
             <aside className="timelineColumn">
