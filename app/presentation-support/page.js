@@ -94,6 +94,27 @@ export default function PresentationSupportPage() {
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
+  // A trace label, not organisational authority.
+  const [proposalReference] = useState(() => typeof globalThis.crypto?.randomUUID === "function"
+    ? `ROOT-INT-${globalThis.crypto.randomUUID()}` : "");
+  function buildOpsBrief() {
+    const priorities=(Array.isArray(priorityFocus)?priorityFocus:[])
+      .filter(item=>typeof item?.label==="string").slice(0,6)
+      .map(item=>item.label.trim().slice(0,100)).filter(Boolean);
+    return [
+      `RECOMMENDED INTERVENTION: ${recommendation.workshopTitle}`,
+      `ROOT REASON: ${recommendation.reason}`,
+      `INTENDED OUTCOME: ${recommendation.expectedOutcome}`,
+      `WORKSHOP CONTEXT: ${recommendation.workshopDescription||"To confirm with HR"}`,
+      `CURRENT OBSERVATION PRIORITIES: ${priorities.join(", ")||"None additionally supplied"}`,
+      `AUDIENCE: ${audience}`, `DURATION: ${duration}`,
+      `SUPPORT OPTION: ${delivery}`,`DELIVERY FORMAT: ${deliveryFormat}`,
+      `LOCATION: ${deliveryFormat==="In person"?(location.trim()||"To confirm"):"Online"}`,
+      "MEASUREMENT: Agree the primary anonymous wellbeing outcome before delivery; compare privacy-safe follow-up check-ins after confirmed delivery. Workshop feedback is separate evidence, not proof of cause.",
+      "CONTENT GUARDRAIL: Do not invent workforce statistics, individual health findings, attendance or proven outcomes.",
+      notes.trim()?`HR ADDITIONAL NOTES: ${notes.trim()}`:"",
+    ].filter(Boolean).join("\\n\\n");
+  }
 
  async function submitRequest() {
   if (!canRequestWorkshop || !contactName.trim() || !contactEmail.trim()) {
@@ -104,6 +125,7 @@ export default function PresentationSupportPage() {
   setError("");
 
   try {
+    const preparedBrief = buildOpsBrief();
     const response = await fetch(
       "https://roothealthops.com/api/proposal-requests",
       {
@@ -114,9 +136,15 @@ export default function PresentationSupportPage() {
         body: JSON.stringify({
           initiative: recommendation.title,
           initiative_key: recommendation.key,
+          intervention_name: recommendation.workshopTitle,
+          intervention_reference: proposalReference,
           workshop_title: recommendation.workshopTitle,
           recommendation_reason: recommendation.reason,
           recommendation_description: recommendation.workshopDescription,
+          priority_summary: (Array.isArray(priorityFocus)?priorityFocus:[])
+            .filter(item=>typeof item?.label==="string").slice(0,6)
+            .map(item=>item.label.trim().slice(0,100)).filter(Boolean).join(", "),
+          measurement_requirements: "Agree primary anonymous outcome before intervention, evaluate protected paired check-ins after confirmed delivery; record workshop feedback separately.",
           expected_outcome: recommendation.expectedOutcome,
           desired_outcomes: recommendation.expectedOutcome,
           client_organisation: organisationName,
@@ -138,7 +166,8 @@ contact_name: contactName,
 contact_email: contactEmail,
 contact_phone: contactPhone,
 wants_discussion: wantsDiscussion,
-notes,
+notes: preparedBrief,
+hr_additional_notes: notes,
 source: "root-health-v2",
         }),
       }
