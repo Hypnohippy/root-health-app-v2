@@ -1,0 +1,21 @@
+name: Adaptive Launch Kit regression
+on:
+  pull_request:
+    paths:
+      - "lib/rootLaunchOrganisationContext.js"
+      - "lib/rootLaunchMaterialEngine.js"
+      - "app/launch-kit/page.js"
+      - "tests/adaptive-launch-kit.test.mjs"
+      - ".github/workflows/adaptive-launch-kit.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test personalised materials and employee confidentiality
+        run: node --experimental-default-type=module --test tests/adaptive-launch-kit.test.mjs
