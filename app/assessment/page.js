@@ -57,12 +57,38 @@ export default function AssessmentPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [interventionReflection,setInterventionReflection]=useState(null);
+  const [reflectionSaving,setReflectionSaving]=useState(false);
+  const [reflectionAcknowledged,setReflectionAcknowledged]=useState(false);
+  async function saveInterventionReflection(answer){
+    if(!interventionReflection || reflectionSaving)return;
+    if(answer==="skip"){
+      try{localStorage.setItem(`root_intervention_reflection_skipped_${interventionReflection.action_id}`,"1");}catch{}
+      setInterventionReflection(null);
+      return;
+    }
+    setReflectionSaving(true);
+    try{
+      const {error}=await supabase.rpc("submit_intervention_reflection",{
+        p_action_id:interventionReflection.action_id,p_response:answer
+      });
+      if(error)throw error;
+      setReflectionAcknowledged(true);
+      setInterventionReflection(null);
+    }catch(error){
+      // Reflection is entirely optional; never affect the completed wellbeing check-in.
+      console.warn("Optional workshop reflection could not be saved.");
+      setInterventionReflection(null);
+    }finally{setReflectionSaving(false);}
+  }
 
   const saveAssessment = async () => {
     if (saving) return;
 
     setSaving(true);
     setSaved(false);
+    setInterventionReflection(null);
+    setReflectionAcknowledged(false);
 
   const activeExperience =
   localStorage.getItem("root_active_experience_v1") ||
@@ -276,6 +302,19 @@ if (baselineError) {
 
 setSaved(true);
 setNotes("");
+// Offer a single optional practical-application reflection only after a normal
+// workplace check-in was successfully saved, never during onboarding/baseline.
+if(activeExperience==="workplace" && assessmentType==="checkin" && organisationId){
+  try{
+    const {data:candidate,error:reflectionError}=await supabase.rpc("intervention_reflection_candidate",{
+      p_organisation_id:organisationId,
+    });
+    const skipKey=candidate?.action_id?`root_intervention_reflection_skipped_${candidate.action_id}`:"";
+    if(!reflectionError && candidate?.action_id && (!skipKey || localStorage.getItem(skipKey)!=="1")){
+      setInterventionReflection({action_id:candidate.action_id,title:String(candidate.title||"recent workshop").slice(0,120)});
+    }
+  }catch{ /* The ordinary check-in is saved even if reflection is unavailable. */ }
+}
 
 if (typeof window !== "undefined") {
   const params = new URLSearchParams(
@@ -413,6 +452,25 @@ setSaving(false);
                 Saved. Root can now use this as part of your progress picture.
               </p>
             )}
+            {saved && interventionReflection ? (
+              <section aria-label="Optional workshop reflection" style={{marginTop:20,padding:22,borderRadius:18,background:"rgba(235,244,234,.9)",border:"1px solid #ceddcd"}}>
+                <p style={{fontWeight:800,margin:"0 0 8px",color:"#264338"}}>One optional reflection</p>
+                <p style={{lineHeight:1.55,margin:"0 0 16px",color:"#314939"}}>Have you put anything from <strong>{interventionReflection.title}</strong> into practice?</p>
+                <div style={{display:"flex",gap:9,flexWrap:"wrap"}}>
+                  {[
+                    ["used","Yes, I've used something"],
+                    ["not_yet","Not yet, but I may"],
+                    ["not_useful","No, it wasn't useful for me"],
+                    ["did_not_attend","I didn't attend"],
+                    ["skip","Skip"],
+                  ].map(([value,label])=><button type="button" key={value} disabled={reflectionSaving}
+                    onClick={()=>saveInterventionReflection(value)}
+                    style={{borderRadius:999,padding:"11px 15px",background:value==="skip"?"#f6f7f3":"#285241",color:value==="skip"?"#365343":"white",border:"1px solid #b9cbb9",cursor:"pointer",fontWeight:700}}>{label}</button>)}
+                </div>
+                <p style={{fontSize:12,color:"#627666",lineHeight:1.6}}>Completely optional. HR cannot see your individual response. Root only releases protected, anonymous totals when there is enough feedback.</p>
+              </section>
+            ):null}
+            {saved && reflectionAcknowledged?<p role="status" style={styles.savedText}>Thank you. Your optional reflection was recorded privately.</p>:null}
           </section>
         </section>
       </main>
