@@ -46,6 +46,11 @@ test("missing completion, cancelled, pending review and absent contract are inco
   const r=observe({action:a});assert.equal(r.status,"inconclusive");
  }
 });
+test("retrospectively chosen outcome is not presented as prespecified",()=>{
+  const r=observe({action:{start_date:"2026-03-01",created_at:"2026-03-10T00:00:00Z"}});
+  assert.equal(r.status,"inconclusive");
+  assert.match(r.summary,/registered after/);
+});
 test("data outside actual pre- and post-delivery windows is not used",()=>{
  const rows=assessments(7).map(row=>({...row,created_at:row.created_at.startsWith("2026-03")?"2026-01-08T10:00:00Z":"2026-05-08T10:00:00Z"}));
  assert.equal(observe({assessments:rows}).status,"inconclusive");
