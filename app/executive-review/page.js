@@ -2040,8 +2040,9 @@ const styles = {
 },
 
   coverPage: {
-    height: "257mm",
-    maxHeight: "257mm",
+    height: "auto",
+    minHeight: "257mm",
+    maxHeight: "none",
     boxSizing: "border-box",
     padding: "34px",
     display: "flex",
@@ -2049,27 +2050,29 @@ const styles = {
     justifyContent: "space-between",
     background: "#ffffff",
     border: "1px solid #E5E7EB",
-    overflow: "hidden",
+    overflow: "visible",
   },
 
   reportPage: {
-    height: "257mm",
-    maxHeight: "257mm",
+    height: "auto",
+    minHeight: "257mm",
+    maxHeight: "none",
     boxSizing: "border-box",
     padding: "34px",
     background: "#ffffff",
     border: "1px solid #E5E7EB",
-    overflow: "hidden",
+    overflow: "visible",
   },
 
   finalPage: {
-    height: "257mm",
-    maxHeight: "257mm",
+    height: "auto",
+    minHeight: "257mm",
+    maxHeight: "none",
     boxSizing: "border-box",
     padding: "34px",
     background: "#ffffff",
     border: "1px solid #E5E7EB",
-    overflow: "hidden",
+    overflow: "visible",
   },
 
   coverTopLine: {
