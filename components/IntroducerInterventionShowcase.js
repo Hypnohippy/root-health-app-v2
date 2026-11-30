@@ -19,6 +19,7 @@ export default function IntroducerInterventionShowcase() {
   const { identity } = useRoot();
   const hasWorkplaceAccess = identity?.introducerDemo?.enabled === true && identity?.capabilities?.canUseWorkplace === true;
   const [selected, setSelected] = useState("recovery");
+  const [otherConcern,setOtherConcern]=useState("");
   const [audience, setAudience] = useState("Employees");
   const [duration, setDuration] = useState("45 minutes");
   const [deliveryFormat, setDeliveryFormat] = useState("Online");
@@ -35,6 +36,7 @@ export default function IntroducerInterventionShowcase() {
     "Evidence source: synthetic workforce data; NOT actual employee measurements",
     `Anonymous baselines: ${privacy.baselineParticipants}; matched follow-ups: ${privacy.matchedParticipants}`,
     `Workforce pattern: ${scenario.label}`,
+    ...(selected==="other" ? [`HR-DESCRIBED OTHER CONCERN: ${otherConcern.trim().slice(0,240)||"Not yet described"}`] : []),
     `Additional context: ${scenario.reportedContext || "No additional HR circumstances reported for this example"}`,
     `Root initiative: ${initiative.title}`,
     `Workshop: ${initiative.workshopTitle}`,
@@ -92,6 +94,15 @@ export default function IntroducerInterventionShowcase() {
               {Object.entries(INTERVENTION_SCENARIOS).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
             </select>
             <p style={{ lineHeight: 1.7, color: "#586659" }}>{scenario.description}</p>
+            {selected==="other"?<label style={{display:"grid",gap:8,margin:"14px 0",fontWeight:750}}>
+              Describe the other workplace concern
+              <textarea rows={3} maxLength={240} style={fieldStyle}
+                placeholder="A general workplace concern not covered above — no employee names or personal information"
+                value={otherConcern} onChange={event=>{setOtherConcern(event.target.value);setPreview(false);setCopied(false);}} />
+              <span style={{fontWeight:400,color:"#667364",fontSize:13,lineHeight:1.55}}>
+                HR-described context only, not inferred or verified from check-in data. Describe the organisational issue without identifying anyone.
+              </span>
+            </label>:null}
             {scenario.reportedContext ? <div role="note" style={{ background:"#f5f0e2",border:"1px solid #e8dfc7",borderRadius:13,padding:"13px 15px",lineHeight:1.55,color:"#4d4937" }}>
               <strong>Context requiring HR evidence:</strong> {scenario.reportedContext}
               <p style={{margin:"6px 0 0",fontSize:13}}>Root's recommendation below is generated from fictional wellbeing scores, not from verification of this circumstance. Serious workplace concerns may require immediate safeguarding, investigation and organisational action beyond a workshop.</p>
