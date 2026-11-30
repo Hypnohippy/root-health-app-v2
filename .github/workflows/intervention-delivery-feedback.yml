@@ -6,7 +6,7 @@ on:
       - "app/intervention-review/page.js"
       - "app/api/organisation/intervention-delivery/route.js"
       - "app/api/organisation/intervention-reviews/route.js"
-      - "supabase/migrations/20261130123000_intervention_delivery_reflections.sql"
+      - "supabase/migrations/20261130105355_intervention_delivery_reflections.sql"
       - "tests/intervention-delivery-feedback.test.mjs"
       - ".github/workflows/intervention-delivery-feedback.yml"
 jobs:
