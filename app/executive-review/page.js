@@ -1764,15 +1764,18 @@ const styles = {
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif',
 },
   executiveBriefPage: {
-    height: "257mm",
-    maxHeight: "257mm",
+    // The opening evidence cards can be longer than a nominal A4 page.
+    // Grow the section instead of clipping the contents of the three cards.
+    height: "auto",
+    minHeight: "257mm",
+    maxHeight: "none",
     boxSizing: "border-box",
     padding: "34px",
     display: "flex",
     flexDirection: "column",
     background: "#ffffff",
     border: "1px solid #E5E7EB",
-    overflow: "hidden",
+    overflow: "visible",
   },
 
   briefTop: {
@@ -1883,7 +1886,7 @@ const styles = {
   },
 
   briefFooter: {
-    marginTop: "auto",
+    marginTop: "24px",
     paddingTop: "14px",
     borderTop:
       "1px solid #E5E7EB",
