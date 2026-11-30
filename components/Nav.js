@@ -54,6 +54,10 @@ export default function Nav() {
       label: "Interventions",
     },
     {
+      href: "/intervention-review",
+      label: "Intervention Review",
+    },
+    {
       href: "/organisations/pricing",
       label: "Pricing",
     },
