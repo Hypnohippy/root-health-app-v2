@@ -1653,7 +1653,7 @@ subtitle={
     }}>
       <ExecutiveBusinessEvidence measures={snapshot.organisationLearning?.measures || []} />
     </section>
-    {/* PAGE 6 — RECOMMENDATION */
+    {/* PAGE 6 — RECOMMENDATION */}
 <section
   className="report-page report-page-flexible"
   style={{
