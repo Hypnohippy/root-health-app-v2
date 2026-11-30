@@ -1,0 +1,19 @@
+name: Fictional intervention delivery & reflection
+on:
+  pull_request:
+    paths:
+      - "app/intervention-review/page.js"
+      - "tests/demo-delivery-reflection.test.mjs"
+      - ".github/workflows/demo-delivery-reflection.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify fictional no-send workflow
+        run: node --experimental-default-type=module --test tests/demo-intervention-review.test.mjs tests/demo-delivery-reflection.test.mjs
