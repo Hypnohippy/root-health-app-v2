@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const load=(path)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-const migration=load("supabase/migrations/20261130123000_intervention_delivery_reflections.sql");
-const hardening=load("supabase/migrations/20261130124500_intervention_delivery_rpc_only.sql");
+const migration=load("supabase/migrations/20261130105355_intervention_delivery_reflections.sql");
+const hardening=load("supabase/migrations/20261130105433_intervention_delivery_rpc_only.sql");
 const review=load("app/intervention-review/page.js");
 const assessment=load("app/assessment/page.js");
 const api=load("app/api/organisation/intervention-delivery/route.js");
