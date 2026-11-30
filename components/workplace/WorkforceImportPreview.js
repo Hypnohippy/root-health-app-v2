@@ -9,6 +9,7 @@ import {
   proposeWorkforceMappings,
 } from "../../lib/workforceImportPreview";
 import { deriveHierarchyFields } from "../../lib/workforceImportApply";
+import { mergeWorkforceSheets } from "../../lib/workforceWorkbookSheets";
 import { supabase } from "../../lib/supabase";
 
 const MAX_PREVIEW_ROWS = 5000;
@@ -41,6 +42,8 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
   const [sheetName, setSheetName] = useState("");
+  const [workbookSheets, setWorkbookSheets] = useState([]);
+  const [selectedSheetNames, setSelectedSheetNames] = useState([]);
   const [columns, setColumns] = useState([]);
   const [rows, setRows] = useState([]);
   const [mappings, setMappings] = useState({});
@@ -84,38 +87,34 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
       const module = await import("xlsx");
       const XLSX = module.default || module;
       const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const firstSheetName = workbook.SheetNames?.[0];
-      if (!firstSheetName) throw new Error("This file does not contain a worksheet.");
-
-      const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName], {
-        header: 1,
-        defval: "",
-        raw: false,
-        blankrows: false,
-      });
-      const headingIndex = matrix.findIndex((row) => Array.isArray(row) && row.some((value) => String(value).trim()));
-      if (headingIndex < 0) throw new Error("Root could not find a heading row in this file.");
-
-      const headings = matrix[headingIndex].map((value, index) => String(value || `Column ${index + 1}`).trim());
-      const dataRows = matrix
-        .slice(headingIndex + 1)
-        .filter((row) => Array.isArray(row) && row.some((value) => String(value ?? "").trim()));
-      if (!dataRows.length) throw new Error("Root found headings, but no workforce rows beneath them.");
-      if (dataRows.length > MAX_PREVIEW_ROWS) {
-        throw new Error(`This first preview supports up to ${MAX_PREVIEW_ROWS.toLocaleString("en-GB")} rows at a time.`);
-      }
-
-      const nextColumns = buildSourceColumns(headings, dataRows.slice(0, 25));
+      const sheets = (workbook.SheetNames || []).map((name) => {
+        const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[name], {
+          header: 1, defval: "", raw: false, blankrows: false,
+        });
+        const headingIndex = matrix.findIndex((row) => Array.isArray(row) && row.filter((value) => String(value ?? "").trim()).length >= 2);
+        if (headingIndex < 0) return null;
+        const headers = matrix[headingIndex].map((value, index) => String(value || `Column ${index + 1}`).trim());
+        const sheetRows = matrix.slice(headingIndex + 1).filter((row) => Array.isArray(row) && row.some((value) => String(value ?? "").trim()));
+        return sheetRows.length ? { name, headers, rows: sheetRows } : null;
+      }).filter(Boolean);
+      if (!sheets.length) throw new Error("Root could not find a workforce table in this file.");
+      const initialSelection = [sheets[0].name];
+      const merged = mergeWorkforceSheets(sheets, initialSelection);
+      const nextColumns = buildSourceColumns(merged.headings, merged.rows.slice(0, 25));
+      setWorkbookSheets(sheets);
+      setSelectedSheetNames(initialSelection);
       setFileName(file.name);
-      setSheetName(firstSheetName);
+      setSheetName(initialSelection.join(", "));
       setColumns(nextColumns);
-      setRows(dataRows);
+      setRows(merged.rows);
       setMappings(proposeWorkforceMappings(nextColumns));
       setHierarchyFields([]);
       setExcludedHierarchyFields([]);
     } catch (fileError) {
       setFileName("");
       setSheetName("");
+      setWorkbookSheets([]);
+      setSelectedSheetNames([]);
       setColumns([]);
       setRows([]);
       setMappings({});
@@ -124,6 +123,35 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
       setError(fileError?.message || "Root could not analyse this workforce file.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  function changeSelectedSheets(names) {
+    setError("");
+    setServerPlan(null);
+    setConfirmed(false);
+    setResult(null);
+    setSelectedSheetNames(names);
+    if (!names.length) {
+      setRows([]);
+      setColumns([]);
+      setMappings({});
+      setSheetName("");
+      return;
+    }
+    try {
+      const merged = mergeWorkforceSheets(workbookSheets, names);
+      const nextColumns = buildSourceColumns(merged.headings, merged.rows.slice(0, 25));
+      setSheetName(names.join(", "));
+      setRows(merged.rows);
+      setColumns(nextColumns);
+      setMappings(proposeWorkforceMappings(nextColumns));
+      setHierarchyFields([]);
+      setExcludedHierarchyFields([]);
+    } catch (error) {
+      setError(error?.message || "Root could not combine the chosen worksheets.");
+      setRows([]);
+      setColumns([]);
     }
   }
 
@@ -247,7 +275,22 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
         <button type="button" onClick={() => fileRef.current?.click()} disabled={loading}>Choose file</button>
       </div>
 
-      {error ? <div className="importError">{error}</div> : null}
+      {workbookSheets.length > 1 ? (
+        <fieldset className="workforceSheets">
+          <legend>Choose worksheet tabs to include</legend>
+          <p>Root can combine differently headed workforce tables. Review every proposed column mapping and duplicate before confirming. Unselected sheets are never imported.</p>
+          {workbookSheets.map((sheet) => (
+            <label key={sheet.name}>
+              <input type="checkbox" checked={selectedSheetNames.includes(sheet.name)}
+                onChange={(event) => changeSelectedSheets(event.target.checked
+                  ? [...selectedSheetNames, sheet.name]
+                  : selectedSheetNames.filter((name) => name !== sheet.name))} />
+              {sheet.name} · {sheet.rows.length.toLocaleString("en-GB")} rows
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {error ? <div className="importError" role="alert">{error}</div> : null}
 
       {hasFile ? (
         <>
@@ -358,6 +401,12 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
       ) : null}
 
       <style jsx>{`
+        .workforceSheets{border:1px solid #d7e5d7;background:#f1f7f0;border-radius:16px;padding:14px 18px;margin:18px 0}
+        .workforceSheets legend{font-weight:800;padding:0 6px}
+        .workforceSheets p{font-size:13px;color:#516453}
+        .workforceSheets label{display:inline-flex;align-items:center;gap:8px;margin:8px 18px 8px 0;font-weight:700;font-size:13px}
+        .workforceSheets input{accent-color:#254a3d}
+
         .hierarchyOrder{margin:18px 0;padding:18px;border-radius:18px;background:#edf3eb}.hierarchyOrderHeading{display:flex;justify-content:space-between;gap:18px}.hierarchyOrderHeading p{margin:4px 0;color:#657066}.hierarchyOrderHeading small{white-space:nowrap;color:#687168}.hierarchyOrderList{display:grid;gap:8px;margin-top:14px}.hierarchyOrderItem{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;background:white;cursor:grab}.hierarchyOrderItem>strong{flex:1}.hierarchyActions{display:flex;gap:5px}.hierarchyActions button,.excludedHierarchy button{border:1px solid rgba(37,74,61,.14);border-radius:999px;padding:7px 10px;background:#f8faf7;color:#29483d;font-weight:800;cursor:pointer}.hierarchyActions button:disabled{opacity:.35;cursor:not-allowed}.excludedHierarchy{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:12px;color:#657066}.hierarchyWarning{color:#813b32}.hierarchyRoot{display:grid;gap:8px;padding-left:12px;border-left:3px solid #315849}.hierarchyNode{display:grid;gap:2px;padding:9px 10px;border-radius:11px;background:white}.hierarchyNode small{color:#737b73}.hierarchyChildren{display:grid;gap:6px;margin-top:6px;padding-left:12px;border-left:1px solid rgba(37,74,61,.2)}
         @media(max-width:1100px){.importStats{grid-template-columns:repeat(3,1fr)}.previewGrid{grid-template-columns:1fr}.mappingRow{grid-template-columns:minmax(150px,1fr) auto minmax(160px,1fr)}.mappingRow em{grid-column:3}}
         @media(max-width:700px){.importer{padding:19px}.importHeader,.sectionHeading,.fileSummary,.hierarchyOrderHeading{flex-direction:column}.mappingRow{grid-template-columns:1fr}.mappingRow>span{display:none}.mappingRow em{grid-column:auto}.importStats{grid-template-columns:repeat(2,1fr)}.safeBadge{align-self:flex-start}.hierarchyOrderItem{align-items:flex-start;flex-wrap:wrap}.hierarchyActions{width:100%;justify-content:flex-end}}
