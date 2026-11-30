@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-const migration=read("supabase/migrations/20261130165000_intervention_hr_feedback_tallies.sql");
+const migration=read("supabase/migrations/20261130154702_intervention_hr_feedback_tallies.sql");
 const route=read("app/api/organisation/intervention-feedback/route.js");
 const reviewApi=read("app/api/organisation/intervention-reviews/route.js");
 const page=read("app/intervention-review/page.js");
