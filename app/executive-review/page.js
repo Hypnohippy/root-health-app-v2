@@ -1,5 +1,6 @@
 "use client";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
+import ExecutiveBusinessEvidence from "../../components/ExecutiveBusinessEvidence";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { getRootIdentity } from "../../lib/rootIdentity";
 import { useEffect, useState } from "react";
@@ -1000,7 +1001,31 @@ return (
         margin: 10mm;
       }
 
+      .root-report-body { width: min(100%, 210mm); margin: 0 auto; }
+      .root-report-body .report-page { margin: 0 auto 20px; max-width: 210mm; width: 100%; box-sizing: border-box; }
+      .root-report-body h2, .root-report-body h3 { line-height: 1.24; overflow-wrap: anywhere; }
+      .root-report-body p, .root-report-body li { overflow-wrap: anywhere; }
+      .business-evidence-report { max-width: 100%; color: #1c2824; }
+      .business-evidence-heading { border-bottom: 1px solid #d6dfd7; padding-bottom: 17px; margin-bottom: 20px; }
+      .business-evidence-kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; color: #527060; margin: 0 0 9px; }
+      .business-evidence-heading h2 { font-size: 30px; letter-spacing: -.035em; margin: 0 0 10px; }
+      .business-evidence-heading p { font-size: 15px; line-height: 1.6; color: #4a5a51; max-width: 680px; margin: 0; }
+      .business-evidence-table-wrap { width: 100%; overflow-x: auto; }
+      .business-evidence-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+      .business-evidence-table th, .business-evidence-table td { padding: 15px 12px; text-align: left; border-bottom: 1px solid #dce5dd; vertical-align: middle; }
+      .business-evidence-table thead th { color: #4f6256; background: #edf2ed; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+      .business-evidence-table td:not(:first-child) { white-space: nowrap; }
+      .business-evidence-table td span { font-size: 12px; color: #536358; display: block; margin-top: 5px; white-space: normal; }
+      .business-evidence-interpretation { background: #f2f5f0; border: 1px solid #dfe7de; border-radius: 12px; padding: 20px 24px; margin-top: 25px; font-size: 14px; line-height: 1.65; }
+      .business-evidence-interpretation h3 { font-size: 16px; margin: 0 0 7px; }
+      .business-evidence-interpretation p { margin: 0 0 18px; }
+      .business-evidence-interpretation p:last-child { margin-bottom: 0; }
+      .business-evidence-empty { padding: 20px; background: #f2f5f0; line-height: 1.6; }
       @media print {
+        .business-evidence-table-wrap { overflow: visible; }
+        .business-evidence-table tr { break-inside: avoid; page-break-inside: avoid; }
+        .business-evidence-heading, .business-evidence-interpretation { break-inside: avoid; }
+        .root-report-body { width: 100%; margin: 0; }
         html,
         body {
           background: #ffffff !important;
@@ -1011,9 +1036,14 @@ return (
         .report-page {
           break-after: page;
           page-break-after: always;
-          height: 257mm;
-          max-height: 257mm;
-          overflow: hidden;
+          height: auto !important;
+          min-height: 0 !important;
+          max-height: none !important;
+          overflow: visible !important;
+          max-width: none !important;
+          border: 0 !important;
+          margin: 0 !important;
+          padding: 8mm 6mm !important;
         }
 
         .report-page.report-page-flexible {
@@ -1034,7 +1064,8 @@ return (
       }
     `}</style>
 
-        {/* PAGE 1 — EXECUTIVE BRIEF */}
+        <div className="root-report-body">
+    {/* PAGE 1 — EXECUTIVE BRIEF */}
     <section
       className="report-page"
       style={styles.executiveBriefPage}
@@ -1616,7 +1647,13 @@ subtitle={
       </div>
     </section>
 
-    {/* PAGE 6 — RECOMMENDATION */}
+    {/* BUSINESS PERFORMANCE & WELLBEING — factual employer measures */}
+    <section className="report-page report-page-flexible" style={{
+      ...styles.reportPage, height: "auto", maxHeight: "none", minHeight: "257mm", overflow: "visible",
+    }}>
+      <ExecutiveBusinessEvidence measures={snapshot.organisationLearning?.measures || []} />
+    </section>
+    {/* PAGE 6 — RECOMMENDATION */
 <section
   className="report-page report-page-flexible"
   style={{
@@ -1713,6 +1750,7 @@ subtitle={
         </div>
       </div>
     </section>
+    </div>
     </main>
 );
 }
@@ -1721,7 +1759,7 @@ const styles = {
   page: {
     background: "#f3f4f6",
     color: "#111827",
-    padding: "24px",
+    padding: "24px 12px",
     fontFamily:
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif',
 },
@@ -2018,7 +2056,9 @@ const styles = {
   },
 
   pageHeader: {
-    marginBottom: "26px",
+    marginBottom: "22px",
+    paddingBottom: "15px",
+    borderBottom: "1px solid #E5E7EB",
   },
 
   kicker: {
@@ -2032,8 +2072,9 @@ const styles = {
 
   pageTitle: {
     margin: "0",
-    fontSize: "34px",
-    letterSpacing: "-0.045em",
+    fontSize: "30px",
+    lineHeight: "1.2",
+    letterSpacing: "-0.035em",
   },
 
   subtitle: {
