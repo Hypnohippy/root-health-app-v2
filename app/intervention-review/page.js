@@ -57,11 +57,12 @@ export default function InterventionReviewsPage(){
     try{
       const access=await getAccess();
       if(!draft.title.trim()||!draft.start_date||!draft.review_date)throw new Error("Provide a title, start date and planned review date.");
-      if(draft.completed_date && draft.review_date<=draft.completed_date)throw new Error("The review date must be after the actual completion date.");
+      if(draft.start_date<today())throw new Error("A new outcome plan must be recorded before the intervention begins. Historical actions cannot be labelled pre-planned.");
+      if(draft.review_date<=draft.start_date)throw new Error("The evidence review must take place after the planned start.");
       const action={
         title:draft.title.trim(),type:"intervention",source:"manual",
-        status:draft.completed_date?"in_review":"planned",
-        start_date:draft.start_date,completed_date:draft.completed_date||null,
+        status:"planned",
+        start_date:draft.start_date,completed_date:null,
         review_date:draft.review_date,success_measure:outcomeContract(draft.target),
         expected_outcome:draft.expected_outcome.trim()||null,owner:draft.owner.trim()||null,
         outcome_status:"not_reviewed",
@@ -108,7 +109,6 @@ export default function InterventionReviewsPage(){
         <label>Intervention name<input maxLength={200} value={draft.title} onChange={event=>change("title",event.target.value)} placeholder="e.g. Recovery & Resilience Workshop"/></label>
         <label>Primary anonymous outcome<select value={draft.target} onChange={event=>change("target",event.target.value)}>{Object.entries(INTERVENTION_TARGETS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         <label>Planned start date<input type="date" value={draft.start_date} onChange={event=>change("start_date",event.target.value)}/></label>
-        <label>Actual completion date (when known)<input type="date" value={draft.completed_date} onChange={event=>change("completed_date",event.target.value)}/></label>
         <label>Evidence review date<input type="date" value={draft.review_date} onChange={event=>change("review_date",event.target.value)}/></label>
         <label>Owner (optional)<input maxLength={200} value={draft.owner} onChange={event=>change("owner",event.target.value)} placeholder="HR or project lead"/></label>
         <label className="wide">Intended outcome (optional)<textarea value={draft.expected_outcome} maxLength={4000} onChange={event=>change("expected_outcome",event.target.value)} placeholder="What specifically should improve?"/></label>
