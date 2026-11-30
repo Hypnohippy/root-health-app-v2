@@ -4,6 +4,7 @@ import test from "node:test";
 
 const load=(path)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const migration=load("supabase/migrations/20261130123000_intervention_delivery_reflections.sql");
+const hardening=load("supabase/migrations/20261130124500_intervention_delivery_rpc_only.sql");
 const review=load("app/intervention-review/page.js");
 const assessment=load("app/assessment/page.js");
 const api=load("app/api/organisation/intervention-delivery/route.js");
@@ -33,6 +34,7 @@ test("atomic HR delivery update is scoped to an existing intervention with HR me
   assert.match(migration,/p_review<=p_date/);
   assert.match(migration,/insert into public\.organisation_intervention_deliveries/);
   assert.match(migration,/recorded_by uuid not null/);
+  assert.match(hardening,/revoke insert,update,delete on public\.organisation_intervention_deliveries/);
 });
 test("ordinary check-in succeeds even if optional reflection is unavailable",()=>{
   assert.match(assessment,/setSaved\(true\)/);
