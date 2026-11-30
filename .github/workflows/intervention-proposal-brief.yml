@@ -1,0 +1,19 @@
+name: Root to Ops intervention brief contract
+on:
+  pull_request:
+    paths:
+      - "app/presentation-support/page.js"
+      - "tests/intervention-proposal-brief-handoff.test.mjs"
+      - ".github/workflows/intervention-proposal-brief.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify named intervention and evidence-safe Ops handoff
+        run: node --experimental-default-type=module --test tests/intervention-proposal-brief-handoff.test.mjs
