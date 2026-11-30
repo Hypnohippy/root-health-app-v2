@@ -1,0 +1,20 @@
+name: Broader fictional intervention scenarios
+on:
+  pull_request:
+    paths:
+      - "lib/introducerInterventionShowcase.js"
+      - "components/IntroducerInterventionShowcase.js"
+      - "tests/broader-introducer-intervention-scenarios.test.mjs"
+      - ".github/workflows/broader-intervention-scenarios.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate expanded fictional scenarios and honest causal boundaries
+        run: node --experimental-default-type=module --test tests/broader-introducer-intervention-scenarios.test.mjs
