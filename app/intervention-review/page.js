@@ -20,6 +20,7 @@ export default function InterventionReviewsPage(){
   const [draft,setDraft]=useState(initial());
   const [busy,setBusy]=useState(false);
   const [completion,setCompletion]=useState(null);
+  const [feedbackDraft,setFeedbackDraft]=useState(null);
 
   async function getAccess(){
     const identity=await getRootIdentity();
@@ -101,6 +102,45 @@ export default function InterventionReviewsPage(){
     }catch(e){setError(e.message||"Unable to record delivery.");}
     finally{setBusy(false);}
   }
+  function beginFeedback(review){
+    setFeedbackDraft({
+      id:review.id,
+      useful:String(review.workshopFeedback?.useful_and_applicable??""),
+      future:String(review.workshopFeedback?.would_use_later??""),
+      notRelevant:String(review.workshopFeedback?.not_relevant??""),
+      unsure:String(review.workshopFeedback?.unsure??""),
+    });
+  }
+  async function saveFeedback(){
+    if(!feedbackDraft||busy)return;
+    const values=[feedbackDraft.useful,feedbackDraft.future,feedbackDraft.notRelevant,feedbackDraft.unsure];
+    const numbers=values.map(value=>value.trim()!=="" && /^\\d+$/.test(value) ? Number(value) : NaN);
+    const review=reviews.find(item=>item.id===feedbackDraft.id);
+    const attendance=review?.delivery?.attendance_count;
+    if(!numbers.every(value=>Number.isSafeInteger(value)&&value>=0&&value<=100000) ||
+       !Number.isSafeInteger(attendance)||attendance<0 ||
+       numbers.reduce((a,b)=>a+b,0)>attendance){
+      setError("Enter four non-negative whole-number totals that do not exceed confirmed attendance.");
+      return;
+    }
+    setBusy(true);setError("");setMessage("");
+    try{
+      const access=await getAccess();
+      const response=await fetch("/api/organisation/intervention-feedback",{
+        method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${access.token}`},
+        body:JSON.stringify({
+          confirmed:true,organisation_id:access.organisationId,action_id:feedbackDraft.id,
+          useful_and_applicable:numbers[0],would_use_later:numbers[1],
+          not_relevant:numbers[2],unsure:numbers[3],
+        }),
+      });
+      const result=await response.json();
+      if(!response.ok)throw new Error(result.error||"Could not save aggregate workshop feedback.");
+      setFeedbackDraft(null);await load();
+      setMessage("Workshop feedback totals saved as HR-reported evidence, separate from employee check-ins.");
+    }catch(error){setError(error.message||"Unable to save workshop feedback.");}
+    finally{setBusy(false);}
+  }
   const change=(key,value)=>setDraft(current=>({...current,[key]:value}));
   return <RootAtmosphere type="coach"><Nav/><main className="shell">
     <a className="back" href="/org-insights">← Workplace Dashboard</a>
@@ -136,6 +176,50 @@ export default function InterventionReviewsPage(){
             <span>Attendance: {review.delivery.attendance_count??"Not reported"}</span>
             <span>Material: {review.delivery.coverage.replaceAll("_"," ")}</span>
           </div>:null}
+          {review.delivery && ["delivered","partially_delivered"].includes(review.delivery.delivery_status) ? (
+            <section className="feedbackPanel">
+              <h4>Post-workshop feedback · HR-reported</h4>
+              <p className="disclaimer">One mutually exclusive response per attendee. These figures are distinct from private employee reflections and from independently measured wellbeing change.</p>
+              {review.workshopFeedback ? (() => {
+                const f=review.workshopFeedback;
+                const answered=f.useful_and_applicable+f.would_use_later+f.not_relevant+f.unsure;
+                const attendance=review.delivery.attendance_count;
+                return <div className="mini">
+                  <span>Attended: {attendance}</span>
+                  <span>Found useful / something to apply: {f.useful_and_applicable}</span>
+                  <span>Would use later: {f.would_use_later}</span>
+                  <span>Not relevant: {f.not_relevant}</span>
+                  <span>Unsure: {f.unsure}</span>
+                  <span>Did not respond: {Math.max(0,attendance-answered)}</span>
+                  <span>Responded: {answered} of {attendance}</span>
+                </div>;
+              })() : <p className="disclaimer">No HR workshop feedback has been recorded yet.</p>}
+              <button type="button" className="secondary" onClick={()=>beginFeedback(review)}>
+                {review.workshopFeedback?"Correct aggregate counts":"Record aggregate feedback"}
+              </button>
+              {feedbackDraft?.id===review.id ? <div className="completion">
+                <label>How many found it useful and something to apply?
+                  <input type="number" min="0" max={review.delivery.attendance_count} value={feedbackDraft.useful}
+                    onChange={event=>setFeedbackDraft(current=>({...current,useful:event.target.value}))}/>
+                </label>
+                <label>How many would use this knowledge later?
+                  <input type="number" min="0" max={review.delivery.attendance_count} value={feedbackDraft.future}
+                    onChange={event=>setFeedbackDraft(current=>({...current,future:event.target.value}))}/>
+                </label>
+                <label>How many felt it was not for them?
+                  <input type="number" min="0" max={review.delivery.attendance_count} value={feedbackDraft.notRelevant}
+                    onChange={event=>setFeedbackDraft(current=>({...current,notRelevant:event.target.value}))}/>
+                </label>
+                <label>How many were unsure?
+                  <input type="number" min="0" max={review.delivery.attendance_count} value={feedbackDraft.unsure}
+                    onChange={event=>setFeedbackDraft(current=>({...current,unsure:event.target.value}))}/>
+                </label>
+                <p className="wide disclaimer">These are HR-reported totals gathered from workshop feedback. The system calculates nonresponses from attendance, and the database rejects over-counting. Do not enter individual employee answers.</p>
+                <button type="button" disabled={busy} onClick={saveFeedback}>{busy?"Saving…":"Confirm aggregate feedback"}</button>
+                <button type="button" className="secondary" onClick={()=>setFeedbackDraft(null)}>Cancel</button>
+              </div> : null}
+            </section>
+          ):null}
           <p>{review.summary}</p><p className="disclaimer">{review.comparison}</p>
           {review.reflectionSummary?<p className="support">
              Optional employee reflections (privacy-qualified): {review.reflectionSummary.total} responses;
@@ -184,6 +268,7 @@ export default function InterventionReviewsPage(){
       .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}button{border:0;border-radius:999px;padding:13px 20px;background:#254b3b;color:white;cursor:pointer;font-weight:800}button.secondary{color:#254b3b;background:#e6eee6}button:disabled{opacity:.5}
       .card h2{font:500 27px Georgia,serif;margin:5px 0 13px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:20px}.fields label{display:grid;gap:7px;font-size:13px;font-weight:750}.fields input,.fields select,.fields textarea{font:inherit;padding:12px;border:1px solid #b7cbbb;border-radius:12px;background:white;color:#20392e}.wide{grid-column:1/-1}.fields textarea{min-height:82px}
       .completion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;background:#eef5ed;border-radius:16px;margin-top:12px}.completion label{display:grid;gap:5px;font-size:12px}.completion input,.completion select{padding:10px;border:1px solid #b7cbbb;border-radius:10px;max-width:100%;background:#fff;color:#20392e}.completion .wide{grid-column:1/-1}
+      .feedbackPanel{background:#edf5ed;border:1px solid #d6e5d7;border-radius:16px;padding:17px;margin:17px 0}.feedbackPanel h4{font:500 19px Georgia,serif;margin:0 0 8px}
       .support,.disclaimer{font-size:13px;line-height:1.6;color:#67766a}.sectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.list{display:grid;gap:14px}.review{border:1px solid #dae7dc;background:#f8faf7;border-radius:18px;padding:20px}.review h3{margin:0 0 5px;font:500 21px Georgia,serif}.review p{line-height:1.6}.status{border-radius:50px;background:#e4efe5;padding:8px 12px;color:#315b41;font-size:12px}.mini{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;color:#617366;font-size:12px}.measures{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}.measures div{padding:13px;background:#e8f1e7;border-radius:12px}.measures small{display:block;color:#637568;font-size:11px}.measures strong{font-size:20px}.error{padding:14px;border-radius:12px;background:#ffebe7;color:#82372e}.notice{padding:14px;border-radius:12px;background:#e7f2e7}
       @media(max-width:680px){.completion{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.measures{grid-template-columns:repeat(2,1fr)}.hero,.card{padding:19px}}
     `}</style>
