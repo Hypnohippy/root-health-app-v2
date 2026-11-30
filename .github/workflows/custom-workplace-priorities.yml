@@ -1,0 +1,20 @@
+name: Custom workplace observation
+on:
+  pull_request:
+    paths:
+      - "lib/rootOrganisationPriorities.js"
+      - "app/organisation-learning/page.js"
+      - "tests/custom-workplace-priorities.test.mjs"
+      - ".github/workflows/custom-workplace-priorities.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run custom concern regression
+        run: node --experimental-default-type=module --test tests/custom-workplace-priorities.test.mjs
