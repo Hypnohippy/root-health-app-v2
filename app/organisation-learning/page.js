@@ -3904,7 +3904,7 @@ window.scrollTo({
                   Other workplace concern (optional)
                   <input type="text" maxLength={120} value={otherWatchConcern}
                     onChange={(event)=>{
-                      const value=event.target.value.replace(/[\\r\\n\\t]+/g," ").slice(0,120);
+                      const value=event.target.value.replace(/[\r\n\t]+/g," ").slice(0,120);
                       setOtherWatchConcern(value);
                       setSelectedWatchItems(current=>{
                         const other=current.filter(item=>!item.startsWith("Other: "));
