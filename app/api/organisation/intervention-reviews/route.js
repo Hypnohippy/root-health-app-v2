@@ -17,6 +17,10 @@ export async function GET(request){
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
     ]);
     if(membersResult.error||assessmentsResult.error)throw new Error("Cannot verify authorised evidence.");
+    if((assessmentsResult.data||[]).length>=10000) {
+      // A truncated history could produce a biased outcome. Fail closed instead.
+      throw new Error("The assessment history exceeds the safe first-review limit.");
+    }
     const keys=(membersResult.data||[]).filter(m=>m.organisation_id===access.organisationId).map(m=>m.profile_key);
     const assessments=(assessmentsResult.data||[]).filter(a=>a.organisation_id===access.organisationId);
     const results=actions.map(action=>({
