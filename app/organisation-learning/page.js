@@ -51,6 +51,10 @@ const WATCH_OPTIONS = [
   "Customer satisfaction",
   "Agency spend",
   "Manager confidence",
+  "Workload and time pressure", "Workplace bullying and harassment", "Workplace conflict",
+  "Family and caring pressures", "Organisational change", "Management support",
+  "Isolation and belonging", "Financial pressure", "Accessibility and adjustments",
+  "Concentration and focus",
 ];
 
 const EMPTY_MEASURES = {
@@ -572,6 +576,7 @@ export default function OrganisationLearningPage() {
   const [initiativeNotes, setInitiativeNotes] = useState("");
 
   const [selectedWatchItems, setSelectedWatchItems] = useState([]);
+  const [otherWatchConcern, setOtherWatchConcern] = useState("");
 
   const [isDragging, setIsDragging] = useState(false);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
@@ -1134,6 +1139,9 @@ localStorage.setItem(
   );
 
   setSelectedWatchItems(Array.isArray(latestReview?.watch_items) ? latestReview.watch_items : []);
+  setOtherWatchConcern(Array.isArray(latestReview?.watch_items)
+    ? (latestReview.watch_items.find(item => typeof item === "string" && item.startsWith("Other: ")) || "").slice(7)
+    : "");
 
  setLoading(false);
 }
@@ -3891,6 +3899,26 @@ window.scrollTo({
                     );
                   })}
                 </div>
+
+                <label style={{display:"grid",gap:8,marginTop:16,fontWeight:700}}>
+                  Other workplace concern (optional)
+                  <input type="text" maxLength={120} value={otherWatchConcern}
+                    onChange={(event)=>{
+                      const value=event.target.value.replace(/[\r\n\t]+/g," ").slice(0,120);
+                      setOtherWatchConcern(value);
+                      setSelectedWatchItems(current=>{
+                        const other=current.filter(item=>!item.startsWith("Other: "));
+                        return value.trim().length>=4?[...other,"Other: "+value.trim()]:other;
+                      });
+                    }}
+                    placeholder="Describe an issue that is not listed"
+                    style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1px solid #b6c5b7"}}
+                  />
+                  <span style={{fontWeight:400,fontSize:13,lineHeight:1.55}}>
+                    General organisational context only. Avoid names, individual cases or private health details.
+                    Root treats this as HR-reported, not something detected from employee scores.
+                  </span>
+                </label>
 
                 <p className="evidenceNote">
                   Root reports observed relationships and direction. It does
