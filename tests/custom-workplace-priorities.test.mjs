@@ -5,9 +5,10 @@ import { WATCH_PRIORITIES, normaliseWatchPriorities, buildOrganisationPriorityFo
 const page=readFileSync(new URL("../app/organisation-learning/page.js",import.meta.url),"utf8");
 const proposal=readFileSync(new URL("../app/presentation-support/page.js",import.meta.url),"utf8");
 test("live workplace priorities include uncommon challenges",()=>{
- for(const option of ["Workplace bullying and harassment","Workload and time pressure","Family and caring pressures","Financial pressure","Accessibility and adjustments","Organisational change"])
+ for(const option of ["Workplace bullying and harassment","Workload and time pressure","Family and caring pressures","Financial pressure","Accessibility and adjustments","Organisational change"]){
   assert.ok(WATCH_PRIORITIES.includes(option));
   assert.ok(page.includes(option));
+ }
 });
 test("free-text HR concern is bounded, deduplicated and never classed as measured evidence",()=>{
  const items=normaliseWatchPriorities(["Stress","Other:   unusual shift pattern  ","Other:   unusual shift pattern  ","other-unverified"]);
