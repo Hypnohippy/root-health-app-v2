@@ -1,0 +1,20 @@
+name: Live intervention review journey
+on:
+  pull_request:
+    paths:
+      - "app/intervention-review/page.js"
+      - "app/presentation-support/page.js"
+      - "tests/live-intervention-review-journey.test.mjs"
+      - ".github/workflows/live-intervention-review-journey.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Review handoff and outcome regressions
+        run: node --experimental-default-type=module --test tests/live-intervention-review-journey.test.mjs tests/organisation-intervention-review.test.mjs tests/intervention-hr-tally-e2e-audit.test.mjs

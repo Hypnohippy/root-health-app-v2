@@ -243,7 +243,13 @@ source: "root-health-v2",
         <div style={{margin:"18px 0",padding:"18px",borderRadius:"16px",background:"rgba(224,238,222,.85)",border:"1px solid #cadece"}}>
           <strong>Know what changed after the intervention</strong>
           <p style={{...styles.text,margin:"8px 0 12px"}}>Agree a primary wellbeing outcome and review date now. Root can later compare protected, anonymous check-ins without asking employees to fill out another workshop questionnaire.</p>
-          <a style={{color:"#254a3d",fontWeight:800}} href={`/intervention-review?suggested_title=${encodeURIComponent(recommendation.workshopTitle)}`}>Plan intervention outcome review →</a>
+          {canRequestWorkshop ? (
+            <a style={{color:"#254a3d",fontWeight:800}} href={`/intervention-review?suggested_title=${encodeURIComponent(recommendation.workshopTitle)}`}>Plan intervention outcome review →</a>
+          ) : (
+            <p style={{...styles.text,margin:"8px 0 0"}}>
+              Root has not established a targeted workshop yet. Continue gathering anonymous workforce evidence before naming or evaluating an intervention.
+            </p>
+          )}
         </div>
 
         <h2 style={styles.heading}>Expected Outcomes</h2>

@@ -7,7 +7,7 @@ import { getRootIdentity } from "../../lib/rootIdentity";
 import { INTERVENTION_TARGETS, outcomeContract } from "../../lib/organisationInterventionOutcomes";
 
 const today=()=>new Date().toISOString().slice(0,10);
-const initial=()=>({title:"",target:"recovery_score",start_date:today(),completed_date:"",review_date:"",expected_outcome:"",owner:""});
+const initial=()=>({title:"",target:"",start_date:today(),completed_date:"",review_date:"",expected_outcome:"",owner:""});
 const labels={encouraging_improvement:"Encouraging improvement",no_clear_improvement:"No clear improvement",deterioration_observed:"Deterioration observed",inconclusive:"Inconclusive"};
 
 export default function InterventionReviewsPage(){
@@ -45,7 +45,8 @@ export default function InterventionReviewsPage(){
   useEffect(()=>{
     // Navigation hints are only editable draft text, never trusted measurement evidence.
     const suggestedTitle=new URLSearchParams(window.location.search).get("suggested_title");
-    if(suggestedTitle && suggestedTitle.trim()){
+    if(suggestedTitle && suggestedTitle.trim() &&
+       !/^(?:no targeted workshop recommended yet|no workshop recommended|workshop not available)$/i.test(suggestedTitle.trim())){
       setDraft(current=>({...current,title:suggestedTitle.slice(0,200).trim()}));
       setEditing(true);
     }
@@ -58,6 +59,10 @@ export default function InterventionReviewsPage(){
     try{
       const access=await getAccess();
       if(!draft.title.trim()||!draft.start_date||!draft.review_date)throw new Error("Provide a title, start date and planned review date.");
+      if(/^(?:no targeted workshop recommended yet|no workshop recommended|workshop not available)$/i.test(draft.title.trim()))
+        throw new Error("Enter the name of a real, agreed intervention, not the placeholder recommendation.");
+      if(!Object.hasOwn(INTERVENTION_TARGETS,draft.target))
+        throw new Error("Choose a measurable wellbeing outcome before saving.");
       if(draft.start_date<today())throw new Error("A new outcome plan must be recorded before the intervention begins. Historical actions cannot be labelled pre-planned.");
       if(draft.review_date<=draft.start_date)throw new Error("The evidence review must take place after the planned start.");
       const action={
@@ -150,11 +155,19 @@ export default function InterventionReviewsPage(){
     </header>
     {error?<p role="alert" className="error">{error}</p>:null}
     {message?<p role="status" className="notice">{message}</p>:null}
-    {editing?<section className="card"><h2>Agree the outcome before delivery</h2>
-      <p className="support">Recording a target now helps Root avoid selecting a convenient measure after results arrive. Completing this form does not invite employees or send surveys.</p>
+    {editing?<section className="card"><p className="eyebrow">01 · Name the agreed intervention</p><h2>Plan how you'll assess the outcome</h2>
+      <p className="support">The wider workplace concern (such as workload, bullying or family pressures) is recorded in <a href="/organisation-learning">Organisation Learning</a>. That is different from the anonymous wellbeing measure Root can actually compare. The name here is the <strong>actual planned intervention</strong>, not the issue being investigated.</p>
+      <div className="evidenceGuide" role="note">
+        <div><strong>Workplace concern · HR context</strong><p>What is happening, or what needs investigating? Choose from the broader priorities or describe an unusual concern in Organisation Learning.</p><a href="/organisation-learning">Review workplace concerns →</a></div>
+        <div><strong>Primary measure · Root evidence</strong><p>Which existing anonymous check-in measure should change if the intervention helps? Choose one below before delivery.</p></div>
+      </div>
+      <p className="support">Root measures observational change, not proof of cause. Recording a plan does not send an employee survey or assume the workshop has happened.</p>
       <div className="fields">
-        <label>Intervention name<input maxLength={200} value={draft.title} onChange={event=>change("title",event.target.value)} placeholder="e.g. Recovery & Resilience Workshop"/></label>
-        <label>Primary anonymous outcome<select value={draft.target} onChange={event=>change("target",event.target.value)}>{Object.entries(INTERVENTION_TARGETS).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label>Agreed intervention name<input maxLength={200} value={draft.title} onChange={event=>change("title",event.target.value)} placeholder="e.g. Recovery & Resilience Workshop"/></label>
+        <label>Primary wellbeing measure (for later comparison)<select value={draft.target} onChange={event=>change("target",event.target.value)}>
+          <option value="">Select a measurable outcome…</option>
+          {Object.entries(INTERVENTION_TARGETS).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select></label>
         <label>Planned start date<input type="date" value={draft.start_date} onChange={event=>change("start_date",event.target.value)}/></label>
         <label>Evidence review date<input type="date" value={draft.review_date} onChange={event=>change("review_date",event.target.value)}/></label>
         <label>Owner (optional)<input maxLength={200} value={draft.owner} onChange={event=>change("owner",event.target.value)} placeholder="HR or project lead"/></label>
@@ -269,8 +282,9 @@ export default function InterventionReviewsPage(){
       .card h2{font:500 27px Georgia,serif;margin:5px 0 13px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin-top:20px}.fields label{display:grid;gap:7px;font-size:13px;font-weight:750}.fields input,.fields select,.fields textarea{font:inherit;padding:12px;border:1px solid #b7cbbb;border-radius:12px;background:white;color:#20392e}.wide{grid-column:1/-1}.fields textarea{min-height:82px}
       .completion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;background:#eef5ed;border-radius:16px;margin-top:12px}.completion label{display:grid;gap:5px;font-size:12px}.completion input,.completion select{padding:10px;border:1px solid #b7cbbb;border-radius:10px;max-width:100%;background:#fff;color:#20392e}.completion .wide{grid-column:1/-1}
       .feedbackPanel{background:#edf5ed;border:1px solid #d6e5d7;border-radius:16px;padding:17px;margin:17px 0}.feedbackPanel h4{font:500 19px Georgia,serif;margin:0 0 8px}
+      .evidenceGuide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:17px 0}.evidenceGuide>div{background:#edf4ed;border:1px solid #d5e5d7;border-radius:15px;padding:17px;line-height:1.55}.evidenceGuide p{margin:8px 0;color:#586c60;font-size:13px}.evidenceGuide a{font-size:13px;color:#245642;font-weight:800}
       .support,.disclaimer{font-size:13px;line-height:1.6;color:#67766a}.sectionHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.list{display:grid;gap:14px}.review{border:1px solid #dae7dc;background:#f8faf7;border-radius:18px;padding:20px}.review h3{margin:0 0 5px;font:500 21px Georgia,serif}.review p{line-height:1.6}.status{border-radius:50px;background:#e4efe5;padding:8px 12px;color:#315b41;font-size:12px}.mini{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;color:#617366;font-size:12px}.measures{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}.measures div{padding:13px;background:#e8f1e7;border-radius:12px}.measures small{display:block;color:#637568;font-size:11px}.measures strong{font-size:20px}.error{padding:14px;border-radius:12px;background:#ffebe7;color:#82372e}.notice{padding:14px;border-radius:12px;background:#e7f2e7}
-      @media(max-width:680px){.completion{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.measures{grid-template-columns:repeat(2,1fr)}.hero,.card{padding:19px}}
+      @media(max-width:680px){.evidenceGuide{grid-template-columns:1fr}.completion{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.measures{grid-template-columns:repeat(2,1fr)}.hero,.card{padding:19px}}
     `}</style>
   </main></RootAtmosphere>;
 }
