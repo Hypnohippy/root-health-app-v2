@@ -223,7 +223,7 @@ export default function OrganisationStructurePage() {
           }
         }
         if (!data?.next_cursor) {
-          setBulkPlan({ ids, cutoff });
+          setBulkPlan({ ids: ids.slice(0, 100), total: ids.length, cutoff });
           setBulkProgress("");
           return;
         }
@@ -537,8 +537,8 @@ export default function OrganisationStructurePage() {
                 </button>
                 {bulkPlan ? (
                   <div className="workforceBulkConfirm">
-                    <strong>{bulkPlan.ids.length.toLocaleString("en-GB")} eligible employees found</strong>
-                    <p>Confirming sends a separate secure activation email to each employee. Email delivery and account activation are tracked independently. This is a real email operation.</p>
+                    <strong>{bulkPlan.total.toLocaleString("en-GB")} eligible employees found · {bulkPlan.ids.length.toLocaleString("en-GB")} included in this campaign</strong>
+                    <p>For safe delivery, Root sends no more than 100 employees per approved campaign. Run another reviewed campaign after checking the results to reach the remaining eligible people. Confirming sends separate secure emails; delivery and activation are tracked independently.</p>
                     <label><input type="checkbox" checked={bulkConfirmed} onChange={(event) => setBulkConfirmed(event.target.checked)} /> I approve invitations to these {bulkPlan.ids.length.toLocaleString("en-GB")} eligible employees.</label>
                     <button type="button" className="workforceButton primary" disabled={!bulkConfirmed || bulkLoading || !bulkPlan.ids.length} onClick={sendOrganisationInvitations}>Send reviewed invitation campaign</button>
                     <button type="button" className="workforceButton secondary" disabled={bulkLoading} onClick={() => { setBulkPlan(null); setBulkConfirmed(false); }}>Cancel</button>
