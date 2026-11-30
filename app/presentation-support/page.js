@@ -220,7 +220,26 @@ source: "root-health-v2",
     <>
       <Nav />
       <main style={styles.page}>
-      <section style={styles.card}>
+      <header style={styles.showcaseHero}>
+        <p style={{...styles.kicker,color:"#d7e8c8"}}>ROOT HEALTH / WORKPLACE INTERVENTIONS</p>
+        <h1 style={styles.showcaseTitle}>From workforce understanding to meaningful action.</h1>
+        <p style={styles.showcaseIntro}>Explore what Root's anonymous workforce evidence recommends, or request a presentation on a subject your organisation already wants to address.</p>
+      </header>
+      <div style={styles.showcaseGrid}>
+        <div style={styles.showcaseChoice}>
+          <p style={styles.kicker}>01 / EVIDENCE-LED</p>
+          <h2 style={styles.choiceTitle}>Root Recommended</h2>
+          <p style={styles.text}>Root recommends targeted support once sufficient anonymous employee wellbeing evidence is available.</p>
+          <a style={styles.choiceLink} href="#root-recommendation">See current recommendation →</a>
+        </div>
+        <div style={styles.showcaseChoice}>
+          <p style={styles.kicker}>02 / EMPLOYER-REQUESTED</p>
+          <h2 style={styles.choiceTitle}>Special Interest Presentations</h2>
+          <p style={styles.text}>Choose a workplace subject now. No employee baseline is required, and no data-led recommendation is implied.</p>
+          <a style={styles.choiceLink} href="/special-interest-presentations">Explore presentation subjects →</a>
+        </div>
+      </div>
+      <section id="root-recommendation" style={styles.card}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 18 }}>
           <p style={{ ...styles.kicker, margin: 0 }}>Interventions</p>
           <a href="/org-insights" style={{ color: "#354b35", fontWeight: 700, textDecoration: "none", borderBottom: "1px solid currentColor" }} aria-label="Back to Workplace Dashboard">
@@ -414,8 +433,18 @@ const styles = {
     background: "#EFE9DE",
   },
 
+  showcaseHero: {
+    maxWidth:"1100px",margin:"0 auto 22px",background:"#233e31",borderRadius:"34px",
+    padding:"clamp(28px,5vw,58px)",boxSizing:"border-box",color:"#fff",
+  },
+  showcaseTitle:{fontSize:"clamp(34px,5vw,58px)",lineHeight:1.12,letterSpacing:"-0.045em",margin:"14px 0",maxWidth:"850px"},
+  showcaseIntro:{fontSize:"18px",lineHeight:1.7,color:"#e4eee2",maxWidth:"760px"},
+  showcaseGrid:{maxWidth:"1100px",margin:"0 auto 24px",display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,320px),1fr))",gap:"20px"},
+  showcaseChoice:{background:"rgba(255,255,255,.82)",padding:"28px",borderRadius:"26px",border:"1px solid #d6e0d5"},
+  choiceTitle:{fontSize:"28px",color:"#233e31",margin:"12px 0"},
+  choiceLink:{display:"inline-block",marginTop:"12px",color:"#244635",fontWeight:800,textDecoration:"underline"},
   card: {
-    maxWidth: "900px",
+    maxWidth: "1100px",
     margin: "0 auto",
     padding: "34px",
     borderRadius: "34px",
