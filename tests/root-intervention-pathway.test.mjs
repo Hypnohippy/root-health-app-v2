@@ -35,5 +35,5 @@ test("employee metrics disguised as HR context do not trigger organisational rev
 });
 test("custom concerns remain visible but are not automatically classified", () => {
  const result=decideInterventionPathway({initiative,priorities:[priority("Other: difficult shift handovers")],baselineSuppressed:false});
- assert.equal(result.kind,"targeted-workshop");assert.deepEqual(result.employerConcerns,["Other: difficult shift handovers"]);
+ assert.equal(result.kind,"combined-response");assert.equal(result.reviewRequired,true);assert.deepEqual(result.employerConcerns,["Other: difficult shift handovers"]);
 });
