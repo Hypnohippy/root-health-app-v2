@@ -86,6 +86,11 @@ export default function OrganisationStructurePage() {
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [showUnitModal, setShowUnitModal] = useState(false);
   const [showPeoplePanel, setShowPeoplePanel] = useState(false);
+  const [showAddPerson, setShowAddPerson] = useState(false);
+  const [manualPerson, setManualPerson] = useState({ name: "", email: "", employee_reference_id: "", job_title: "", location: "", organisation_unit_id: "" });
+  const [manualPersonSaving, setManualPersonSaving] = useState(false);
+  const [manualPersonError, setManualPersonError] = useState("");
+  const [manualPersonNotice, setManualPersonNotice] = useState("");
   const [showWorkforceImport, setShowWorkforceImport] = useState(false);
   const [newUnitName, setNewUnitName] = useState("");
   const [newUnitType, setNewUnitType] = useState("department");
@@ -282,6 +287,31 @@ export default function OrganisationStructurePage() {
     }
   }
 
+  async function addManualPerson() {
+    if (manualPersonSaving || !organisation?.id) return;
+    setManualPersonError("");
+    setManualPersonSaving(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session?.access_token) throw new Error("Please sign in again before adding a person.");
+      const response = await fetch("/api/organisation/workforce-people", {
+        method: "POST",
+        headers: { "content-type": "application/json", Authorization: `Bearer ${sessionData.session.access_token}` },
+        body: JSON.stringify({ ...manualPerson, organisation_id: organisation.id }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "Root could not save the person.");
+      setShowAddPerson(false);
+      setManualPerson({ name: "", email: "", employee_reference_id: "", job_title: "", location: "", organisation_unit_id: "" });
+      setManualPersonNotice(`${result.person.name} was added to the organisation roster. No invitation or account was created.`);
+      await loadPage(false);
+    } catch (error) {
+      setManualPersonError(error?.message || "Root could not add this person.");
+    } finally {
+      setManualPersonSaving(false);
+    }
+  }
+
   async function copyJoinLink() {
     const code = organisation?.organisation_code || "";
     const link = `${window.location.origin}/organisation/join${code ? `?code=${encodeURIComponent(code)}` : ""}`;
@@ -334,8 +364,8 @@ export default function OrganisationStructurePage() {
           <section className="actionGrid" aria-label="Organisation setup actions">
             <button type="button" className="actionCard" onClick={() => setShowPeoplePanel((value) => !value)}>
               <span className="actionIcon">＋</span>
-              <strong>Add people</strong>
-              <small>Invite employees into this organisation</small>
+              <strong>Workforce invitations</strong>
+              <small>Invite approved employees in batches</small>
             </button>
             <button type="button" className="actionCard" onClick={() => setShowWorkforceImport(true)}>
               <span className="actionIcon">▦</span>
@@ -348,6 +378,11 @@ export default function OrganisationStructurePage() {
               <small>Add a department, team, site or business unit</small>
             </button>
           </section>
+
+          <div className="workforceQuickActions">
+            <button type="button" className="pillButton" onClick={() => { setManualPersonError(""); setShowAddPerson(true); }}>＋ Add employee manually</button>
+            {manualPersonNotice ? <p role="status">{manualPersonNotice}</p> : null}
+          </div>
 
           {showWorkforceImport ? (
             <WorkforceImportPreview
@@ -483,6 +518,27 @@ export default function OrganisationStructurePage() {
       </main>
 
       <RootModal
+        isOpen={showAddPerson}
+        onClose={() => !manualPersonSaving && setShowAddPerson(false)}
+        title="Add employee to workforce"
+        eyebrow="Organisation Structure & People"
+        primaryLabel={manualPersonSaving ? "Saving person…" : "Save employee record"}
+        primaryDisabled={manualPersonSaving || !manualPerson.name.trim() || !manualPerson.organisation_unit_id || !(manualPerson.email.trim() || manualPerson.employee_reference_id.trim())}
+        onPrimary={addManualPerson}
+      >
+        <p className="muted">Add an organisational record only. This does not send an invitation, grant access or enrol anyone in health assessments.</p>
+        <div className="modalGrid">
+          <label className="modalField"><span>Employee name</span><input value={manualPerson.name} maxLength={160} onChange={(event) => setManualPerson((current) => ({ ...current, name: event.target.value }))} placeholder="Full name" /></label>
+          <label className="modalField"><span>Business email (optional)</span><input type="email" value={manualPerson.email} maxLength={254} onChange={(event) => setManualPerson((current) => ({ ...current, email: event.target.value }))} placeholder="employee@company.com" /></label>
+          <label className="modalField"><span>Employee reference (optional if email provided)</span><input value={manualPerson.employee_reference_id} maxLength={120} onChange={(event) => setManualPerson((current) => ({ ...current, employee_reference_id: event.target.value }))} /></label>
+          <label className="modalField"><span>Job title</span><input value={manualPerson.job_title} maxLength={160} onChange={(event) => setManualPerson((current) => ({ ...current, job_title: event.target.value }))} /></label>
+          <label className="modalField"><span>Department / team / site</span><select value={manualPerson.organisation_unit_id} onChange={(event) => setManualPerson((current) => ({ ...current, organisation_unit_id: event.target.value }))}><option value="">Select a unit</option>{units.filter((unit) => unit.active !== false).map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · {unitTypeLabel(unit.unit_type)}</option>)}</select></label>
+          <label className="modalField"><span>Location (optional)</span><input value={manualPerson.location} maxLength={160} onChange={(event) => setManualPerson((current) => ({ ...current, location: event.target.value }))} /></label>
+        </div>
+        {manualPersonError ? <div className="modalError" role="alert">{manualPersonError}</div> : null}
+      </RootModal>
+
+      <RootModal
         isOpen={showUnitModal}
         onClose={() => !creatingUnit && setShowUnitModal(false)}
         title="Create Organisational Unit"
@@ -522,6 +578,7 @@ export default function OrganisationStructurePage() {
 }
 
 const pageStyles = `
+  .workforceQuickActions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px}.workforceQuickActions p{color:#315849;font-weight:700;margin:0}
   .page,.loadingPage{min-height:100vh;padding:118px 24px 64px;box-sizing:border-box;color:#20251f}.loadingPage{display:grid;place-items:center}.shell{width:min(1380px,100%);margin:0 auto}.backLink{display:inline-flex;margin:0 0 14px;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,.62);color:#29483d;text-decoration:none;font-size:13px;font-weight:800;border:1px solid rgba(37,74,61,.1)}.hero{display:flex;justify-content:space-between;gap:30px;align-items:center;padding:34px 38px;border-radius:34px;background:linear-gradient(120deg,rgba(255,255,255,.84),rgba(241,238,228,.76));border:1px solid rgba(255,255,255,.82);box-shadow:0 22px 70px rgba(40,47,37,.10)}.kicker,.sectionLabel{margin:0 0 9px;text-transform:uppercase;letter-spacing:.14em;font-size:11px;font-weight:900;color:#68745e}.hero h1{margin:0;font:500 clamp(38px,6vw,66px)/1.02 Georgia,serif;letter-spacing:-.045em}.intro{max-width:760px;margin:17px 0 0;color:#596156;font-size:18px;line-height:1.65}.heroMark{min-width:180px;display:grid;justify-items:center;text-align:center;padding:18px;border-radius:24px;background:rgba(255,255,255,.54)}.heroMark span{font-weight:900}.heroMark small{color:#6c7469}.actionGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}.actionCard{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;text-align:left;padding:20px;border:1px solid rgba(30,45,34,.08);border-radius:22px;background:rgba(255,255,255,.76);color:#253127;cursor:pointer;box-shadow:0 12px 34px rgba(40,47,37,.07)}.actionCard strong{font-size:16px}.actionCard small{grid-column:2;color:#697169}.actionIcon{grid-row:1/3;width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:#edf3eb;font-size:20px}.actionCard.primary{background:#254a3d;color:white}.actionCard.primary small{color:#dbe7df}.actionCard.coming{opacity:.66;cursor:not-allowed}.inviteCard{display:flex;justify-content:space-between;gap:24px;align-items:center;margin:18px 0;padding:26px 30px;border-radius:26px;background:rgba(255,255,255,.82);border:1px solid rgba(30,45,34,.08)}.inviteCard h2,.sectionHeader h2,.peopleCard h2{margin:0;font:500 28px/1.15 Georgia,serif}.inviteCard p{max-width:720px;color:#626b61}.inviteDetails{display:grid;gap:7px;min-width:240px}.inviteDetails span{font-size:12px;color:#6d756d}.inviteDetails strong{font-size:22px;letter-spacing:.08em}.inviteDetails button,.emptyState button,.wideButton,.pillButton{border:0;border-radius:999px;padding:13px 18px;background:#254a3d;color:white;font-weight:800;cursor:pointer}.inviteDetails button:disabled{opacity:.45}.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:18px 0}.stats div{display:grid;gap:4px;padding:18px;border-radius:20px;background:rgba(255,255,255,.72);border:1px solid rgba(30,45,34,.07)}.stats strong{font-size:28px;color:#29483d}.stats span{font-size:12px;color:#697169}.workspace{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:18px}.structureCard,.peopleCard{padding:28px;border-radius:30px;background:rgba(255,255,255,.78);border:1px solid rgba(30,45,34,.08);box-shadow:0 20px 60px rgba(40,47,37,.08)}.sectionHeader{display:flex;justify-content:space-between;gap:18px;align-items:center}.rootNode{width:min(440px,90%);margin:34px auto 12px;padding:18px 22px;border-radius:18px;background:linear-gradient(135deg,#315849,#203d34);color:white;display:flex;align-items:center;gap:14px;box-shadow:0 16px 34px rgba(33,67,54,.2)}.rootNode span{font-size:28px}.rootNode div{display:grid}.rootNode small{color:#d6e2da}.tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:start;margin-top:28px}.branch{position:relative}.children{display:grid;gap:9px;margin:9px 0 0 calc(min(var(--depth),2) * 10px + 12px);padding-left:10px;border-left:1px solid rgba(40,74,58,.2)}.unitCard{width:100%;display:grid;grid-template-columns:auto 1fr;gap:4px 11px;text-align:left;padding:17px;border:1px solid rgba(37,74,61,.12);border-radius:18px;background:linear-gradient(145deg,#f9faf7,#edf3eb);color:#253127;cursor:pointer}.unitIcon{grid-row:1/3;width:34px;height:34px;border-radius:11px;background:white;display:grid;place-items:center;color:#2d6651}.unitCopy{display:grid}.unitCopy strong{font-size:15px}.unitCopy small,.unitCounts{font-size:11px;color:#697169}.unitCounts{grid-column:2}.emptyState{text-align:center;padding:46px 20px;border:1px dashed rgba(37,74,61,.24);border-radius:22px;margin-top:28px}.emptyState p{color:#687168}.peopleCard{align-self:start}.muted{color:#6c746c;line-height:1.55;font-size:13px}.peopleList{display:grid;gap:4px;margin:20px 0}.person{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(30,45,34,.07)}.avatar{grid-row:1/3;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#e5eee7;color:#315849;font-weight:900}.person div{display:grid;min-width:0}.person strong,.person small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.person small{color:#727a72}.person em{grid-column:2;font-style:normal;font-size:11px;color:#315849}.wideButton{width:100%;margin-top:10px}.errorCard,.modalError{padding:16px 18px;border-radius:16px;background:#fff0ed;color:#873c32;margin:16px 0}.modalField{display:grid;gap:8px;font-weight:800}.modalField input,.modalField select{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid rgba(24,24,24,.12);border-radius:14px;background:white;font:inherit}.modalGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.unitDetail{display:grid;gap:24px}.detailStats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.detailStats div{display:grid;gap:4px;padding:16px;border-radius:15px;background:rgba(255,255,255,.58)}.detailStats span{font-size:12px;color:#707770}.detailPerson{display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid rgba(24,24,24,.08)}.detailPerson span{color:#687168;font-size:13px}
   .inviteCard.workforcePanel{display:block;padding:0;overflow:hidden;box-shadow:0 18px 54px rgba(40,47,37,.07)}
   .workforceHeading{padding:28px 30px 0}.workforceHeading p:last-child{font-size:14px;line-height:1.65;margin:12px 0 0}
