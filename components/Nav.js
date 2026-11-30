@@ -48,6 +48,7 @@ export default function Nav() {
     ...(identity?.introducerDemo?.enabled
       ? [
           { href: "/demo/interventions", label: "Interventions" },
+          { href: "/intervention-review", label: "Intervention Review" },
           { href: "/introducer/workplace-overview?section=pricing", label: "Pricing" },
         ]
       : [
