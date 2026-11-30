@@ -57,8 +57,8 @@ test("recovery selection uses Recovery difficulty score instead of reporting mis
     baselineSuppressed: false,
   });
   assert.deepEqual(focus.map((entry) => entry.availability), ["measured", "measured", "measured"]);
-  assert.match(focus[0].detail, /3\\.5 out of 10/);
-  assert.match(focus[1].detail, /3\\.5 out of 10/);
+  assert.match(focus[0].detail, /3\.5 out of 10/);
+  assert.match(focus[1].detail, /3\.5 out of 10/);
 });
 test("recovery data stays protected below threshold, even with scores in source input", () => {
   const focus = buildOrganisationPriorityFocus({
@@ -70,5 +70,5 @@ test("recovery data stays protected below threshold, even with scores in source 
     baselineSuppressed: true,
   });
   assert.deepEqual(focus.map((entry) => entry.availability), ["awaiting_evidence", "awaiting_evidence"]);
-  assert.doesNotMatch(JSON.stringify(focus), /9\\.5|7\\.5/);
+  assert.doesNotMatch(JSON.stringify(focus), /9\.5|7\.5/);
 });
