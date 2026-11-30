@@ -1,0 +1,20 @@
+name: Introducer chart reset regression
+on:
+  pull_request:
+    paths:
+      - "app/organisation-structure/page.js"
+      - "lib/introducerOrganisationAdmin.server.js"
+      - "tests/introducer-ephemeral-chart.test.mjs"
+      - ".github/workflows/introducer-ephemeral-chart.yml"
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify that fictional chart changes reset and live hierarchy remains nested
+        run: node --experimental-default-type=module --test tests/introducer-ephemeral-chart.test.mjs

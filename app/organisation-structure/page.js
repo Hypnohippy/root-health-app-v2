@@ -316,15 +316,26 @@ export default function OrganisationStructurePage() {
     setCreatingUnit(true);
     try {
       if (introducerAdmin) {
-        const { data: { session } } = await supabase.auth.getSession();
-        const response = await fetch("/api/introducer/organisation-structure", {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${session?.access_token || ""}` },
-          body: JSON.stringify({ type: "unit.create", name: cleanName, unitType: newUnitType, parentUnitId: newUnitParentId || null }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.unit) throw new Error(result.error || "Root could not create this fictional unit.");
-        setUnits((current) => [...current, result.unit].sort((a, b) => a.name.localeCompare(b.name)));
+        // Demo-only draft: never persist an experimental structure into the
+        // shared fictional tenant. A reload restores the original seed chart.
+        const duplicate = units.some((unit) =>
+          (unit.parent_unit_id || null) === (newUnitParentId || null) &&
+          unit.name.trim().toLocaleLowerCase() === cleanName.toLocaleLowerCase()
+        );
+        if (duplicate) {
+          setUnitError("A unit with that name already exists beneath this parent.");
+          return;
+        }
+        const temporaryUnit = {
+          id: `demo-local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          organisation_id: organisation?.id,
+          name: cleanName,
+          unit_type: newUnitType,
+          parent_unit_id: newUnitParentId || null,
+          active: true,
+          created_at: new Date().toISOString(),
+        };
+        setUnits((current) => [...current, temporaryUnit].sort((left, right) => left.name.localeCompare(right.name)));
         setShowUnitModal(false);
         return;
       }
@@ -426,7 +437,7 @@ export default function OrganisationStructurePage() {
               <p className="kicker">Root Workplace</p>
               <h1>Organisation Structure &amp; People</h1>
               <p className="intro">{introducerAdmin
-                ? "Manage the structure and roles of this pre-prepared fictional workforce. All changes stay in the isolated demonstration database."
+                ? "Explore the fictional workforce. New chart units are temporary and reset when this page is refreshed; no real workplace data is changed."
                 : "This is where you add your people and organise them into the right departments and teams."}</p>
             </div>
             <div className="heroMark">
@@ -451,7 +462,7 @@ export default function OrganisationStructurePage() {
             </button>
             <button type="button" className="actionCard primary" onClick={() => openCreateUnit()}>
               <span className="actionIcon">⌘</span>
-              <strong>Build structure</strong>
+              <strong>{introducerAdmin ? "Try building structure" : "Build structure"}</strong>
               <small>Add a department, team, site or business unit</small>
             </button>
           </section>
