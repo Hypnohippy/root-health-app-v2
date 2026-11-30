@@ -1,0 +1,25 @@
+name: Intervention pathway scenarios
+on:
+  pull_request:
+    paths:
+      - "lib/rootInterventionPathway.js"
+      - "lib/rootOrganisationEngine.js"
+      - "lib/rootOrganisationPriorities.js"
+      - "app/presentation-support/page.js"
+      - "app/intervention-scenario-lab/page.js"
+      - "tests/root-intervention-pathway.test.mjs"
+      - "tests/custom-workplace-priorities.test.mjs"
+      - ".github/workflows/intervention-pathway-scenarios.yml"
+permissions:
+  contents: read
+jobs:
+  scenarios:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - run: node --test tests/root-intervention-pathway.test.mjs tests/custom-workplace-priorities.test.mjs
