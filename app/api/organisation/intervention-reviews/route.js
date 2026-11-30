@@ -11,20 +11,33 @@ export async function GET(request){
     // Pages use the same authenticated client and RLS as HR Coach.
     const actionPage=await listOrganisationActions({supabase:access.supabase,organisationId:access.organisationId,limit:100});
     const actions=actionPage.actions.filter(a=>a.type==="intervention");
-    const [membersResult,assessmentsResult]=await Promise.all([
+    const [membersResult,assessmentsResult,deliveriesResult,reflectionsResult]=await Promise.all([
       access.supabase.from("organisation_members").select("profile_key,organisation_id").eq("organisation_id",access.organisationId),
       access.supabase.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
+      access.supabase.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
+      access.supabase.rpc("intervention_reflection_aggregate",{p_organisation_id:access.organisationId}),
     ]);
-    if(membersResult.error||assessmentsResult.error)throw new Error("Cannot verify authorised evidence.");
+    if(membersResult.error||assessmentsResult.error||deliveriesResult.error||reflectionsResult.error)throw new Error("Cannot verify authorised evidence.");
     if((assessmentsResult.data||[]).length>=10000) {
       // A truncated history could produce a biased outcome. Fail closed instead.
       throw new Error("The assessment history exceeds the safe first-review limit.");
     }
     const keys=(membersResult.data||[]).filter(m=>m.organisation_id===access.organisationId).map(m=>m.profile_key);
     const assessments=(assessmentsResult.data||[]).filter(a=>a.organisation_id===access.organisationId);
+    const deliveries=new Map((deliveriesResult.data||[]).filter(row=>row.organisation_id===access.organisationId).map(row=>[row.action_id,row]));
+    const reflections=new Map((Array.isArray(reflectionsResult.data)?reflectionsResult.data:[]).map(row=>[row.action_id,row]));
     const results=actions.map(action=>({
-      ...evaluateInterventionOutcome({action,assessments,memberProfileKeys:keys}),
+      ...(deliveries.get(action.id)?.delivery_status==="delivered" || deliveries.get(action.id)?.delivery_status==="partially_delivered"
+        ? evaluateInterventionOutcome({action,assessments,memberProfileKeys:keys})
+        : {
+          id:action.id,title:action.title,target:null,targetLabel:null,
+          reviewDate:action.review_date,deliveryDate:action.completed_date,
+          status:"inconclusive",confidence:"insufficient",before:null,after:null,change:null,count:null,
+          summary:"Delivery has not been confirmed as taking place, so Root will not report a measured intervention outcome.",
+          comparison:"No individual check-in data released; delivery confirmation is required before this review.",
+        }),
+      delivery:deliveries.get(action.id)||null,reflectionSummary:reflections.get(action.id)||null,
       actionStatus:action.status, recordedOutcome:action.outcome_status,
       owner:action.owner, startDate:action.start_date,
       intendedOutcome:action.expected_outcome,

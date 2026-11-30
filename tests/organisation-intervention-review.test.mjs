@@ -65,7 +65,7 @@ test("source and API preserve authorisation boundaries and only release aggregat
  assert.match(api,/eq\("organisation_id",access\.organisationId\)/);
  assert.match(api,/length>=10000/);
  assert.doesNotMatch(api,/assessments:assessments|profile_key:\s*.*Response\.json/);
- assert.match(page,/Record actual delivery/);
+ assert.match(page,/Confirm workshop delivery/);
  assert.match(page,/Confirm and save record/);
  assert.match(page,/no score was fabricated/);
  const proposal=readFileSync(new URL("../app/presentation-support/page.js",import.meta.url),"utf8");
