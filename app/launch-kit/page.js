@@ -43,6 +43,7 @@ export default function LaunchKitPage() {
     useState("employee-email");
 
   const [copied, setCopied] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
@@ -186,6 +187,7 @@ export default function LaunchKitPage() {
 
       setOrganisation(loadedOrganisation);
       setSnapshot(organisationSnapshot);
+      setLastRefreshedAt(new Date().toISOString());
     } catch (error) {
       console.error("Launch Kit load error:", error);
 
@@ -463,7 +465,7 @@ export default function LaunchKitPage() {
                   <div style={styles.documentHeader}>
                     <div>
                       <p style={styles.panelLabel}>
-                        Prepared Material
+                        Prepared Material · Latest available organisation evidence
                       </p>
 
                       <h2 style={styles.documentTitle}>
@@ -478,6 +480,14 @@ export default function LaunchKitPage() {
                     </div>
 
                     <div style={styles.actionButtons}>
+                      <button
+                        type="button"
+                        style={styles.secondaryButton}
+                        onClick={loadLaunchKit}
+                        aria-label="Refresh Launch Kit from the latest organisation data"
+                      >
+                        ↻ Refresh latest data
+                      </button>
                       <button
                         type="button"
                         style={styles.secondaryButton}
@@ -504,6 +514,12 @@ export default function LaunchKitPage() {
                     </div>
                   </div>
 
+                  {lastRefreshedAt ? (
+                    <p role="status" style={{ fontSize: "13px", color: "#526254", margin: "8px 0 16px", lineHeight: 1.5 }}>
+                      Prepared from the organisation picture retrieved at {new Date(lastRefreshedAt).toLocaleString("en-GB")}.
+                      Refresh after a new Organisation Learning review or employee assessment, before copying, downloading or printing.
+                    </p>
+                  ) : null}
                   <div style={styles.documentBody}>
                     <pre style={styles.documentText}>
                       {material?.content}
