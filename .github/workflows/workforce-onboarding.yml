@@ -1,0 +1,23 @@
+name: Workforce onboarding regression
+on:
+  pull_request:
+    paths:
+      - "app/organisation-structure/page.js"
+      - "app/api/organisation/workforce-people/route.js"
+      - "components/workplace/WorkforceImportPreview.js"
+      - "lib/workforceWorkbookSheets.js"
+      - "tests/workforce-onboarding-hr-upgrade.test.mjs"
+      - ".github/workflows/workforce-onboarding.yml"
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run isolated workforce mapping and safety tests
+        run: node --experimental-default-type=module --test tests/workforce-onboarding-hr-upgrade.test.mjs
