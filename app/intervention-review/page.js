@@ -41,7 +41,15 @@ export default function InterventionReviewsPage(){
     }catch(e){setError(e.message||"Unable to load reviews.");}
     finally{setLoading(false);}
   }
-  useEffect(()=>{load();},[]);
+  useEffect(()=>{
+    // Navigation hints are only editable draft text, never trusted measurement evidence.
+    const suggestedTitle=new URLSearchParams(window.location.search).get("suggested_title");
+    if(suggestedTitle && suggestedTitle.trim()){
+      setDraft(current=>({...current,title:suggestedTitle.slice(0,200).trim()}));
+      setEditing(true);
+    }
+    load();
+  },[]);
 
   async function save(){
     if(busy)return;
