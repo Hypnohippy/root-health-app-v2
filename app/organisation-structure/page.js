@@ -7,6 +7,7 @@ import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
 import RootModal from "../../components/workplace/RootModal";
 import WorkforceImportPreview from "../../components/workplace/WorkforceImportPreview";
+import FictionalWorkforceOnboardingDemo from "../../components/workplace/FictionalWorkforceOnboardingDemo";
 import { getRootIdentity } from "../../lib/rootIdentity";
 import { supabase } from "../../lib/supabase";
 
@@ -89,6 +90,7 @@ export default function OrganisationStructurePage() {
   const [showUnitModal, setShowUnitModal] = useState(false);
   const [showPeoplePanel, setShowPeoplePanel] = useState(false);
   const [showWorkforceImport, setShowWorkforceImport] = useState(false);
+  const [showFictionalOnboarding, setShowFictionalOnboarding] = useState(false);
   const [newUnitName, setNewUnitName] = useState("");
   const [newUnitType, setNewUnitType] = useState("department");
   const [newUnitParentId, setNewUnitParentId] = useState("");
@@ -442,10 +444,10 @@ export default function OrganisationStructurePage() {
               <strong>{introducerAdmin ? "Preview invitations" : "Add people"}</strong>
               <small>{introducerAdmin ? "Review a fictional invitation flow; no account or email is created" : "Invite employees into this organisation"}</small>
             </button>
-            <button type="button" className="actionCard" onClick={() => setShowWorkforceImport(true)} disabled={introducerAdmin} title={introducerAdmin ? "Real workforce imports are disabled in the fictional demonstration." : undefined}>
+            <button type="button" className="actionCard" onClick={() => introducerAdmin ? setShowFictionalOnboarding((current) => !current) : setShowWorkforceImport(true)} title={introducerAdmin ? "Explore a no-send fictional HR spreadsheet walkthrough; real uploads remain disabled." : undefined}>
               <span className="actionIcon">▦</span>
-              <strong>{introducerAdmin ? "Workforce imports disabled" : "Upload staff spreadsheet"}</strong>
-              <small>{introducerAdmin ? "Only the preloaded fictional workforce can be managed here" : "Map and preview your existing workforce export"}</small>
+              <strong>{introducerAdmin ? "Preview fictional staff import" : "Upload staff spreadsheet"}</strong>
+              <small>{introducerAdmin ? "Sample staff tabs, departments, locations and invitation preview — no send" : "Map and preview your existing workforce export"}</small>
             </button>
             <button type="button" className="actionCard primary" onClick={() => openCreateUnit()}>
               <span className="actionIcon">⌘</span>
@@ -454,6 +456,9 @@ export default function OrganisationStructurePage() {
             </button>
           </section>
 
+          {introducerAdmin && showFictionalOnboarding ? (
+            <FictionalWorkforceOnboardingDemo onClose={() => setShowFictionalOnboarding(false)} />
+          ) : null}
           {showWorkforceImport && !introducerAdmin ? (
             <WorkforceImportPreview
               organisationId={organisation?.id}
