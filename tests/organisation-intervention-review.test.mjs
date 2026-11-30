@@ -63,4 +63,8 @@ test("source and API preserve authorisation boundaries and only release aggregat
  assert.match(page,/Record actual delivery/);
  assert.match(page,/Confirm and save record/);
  assert.match(page,/no score was fabricated/);
+ const proposal=readFileSync(new URL("../app/presentation-support/page.js",import.meta.url),"utf8");
+ assert.match(proposal,/Plan intervention outcome review/);
+ assert.match(proposal,/suggested_title/);
+ assert.match(page,/suggestedTitle\.slice\(0,200\)/);
 });
