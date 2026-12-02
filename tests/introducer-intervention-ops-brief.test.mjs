@@ -23,6 +23,19 @@ test("demo Ops brief maps editable values to the Create Resource field contract"
   ]) assert.ok(brief.includes(value), value);
 });
 
+test("90 and 120 minute choices remain editable and are retained in the copy-ready Ops brief", () => {
+  for (const duration of ["90 minutes", "120 minutes"]) {
+    assert.ok(component.includes(`"${duration}"`), `Missing duration option: ${duration}`);
+    const brief = buildIntroducerOpsReadyBrief({
+      resourceType: "presentation", fillLevel: "draft", title: "Synthetic recovery session",
+      goal: "Practice recovery habits", audience: "Managers", deliverer: "workplace trainer",
+      intendedFor: "companies or workplace teams", deliveryContext: "workplace session",
+      tone: "calm and professional", duration, notes: "Use a fictional reflection prompt.",
+    });
+    assert.ok(brief.includes(`Duration: ${duration}`), `Duration not retained: ${duration}`);
+  }
+});
+
 test("existing no-send and copy actions remain local and no operational request can be made", () => {
   assert.match(component, /Prepare example proposal · no send/);
   assert.match(component, /Copy fictional brief/);
