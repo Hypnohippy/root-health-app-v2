@@ -167,7 +167,7 @@ export default function IntroducerInterventionShowcase() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 14 }}>
               {[
                 ["Audience", audience, (value) => { setAudience(value); setOpsCopied(false); }, ["Employees", "Managers", "Leadership Team", "Employees and Managers"]],
-                ["Preferred duration", duration, (value) => { setDuration(value); setOpsCopied(false); }, ["30 minutes", "45 minutes", "60 minutes", "To be agreed"]],
+                ["Preferred duration", duration, (value) => { setDuration(value); setOpsCopied(false); }, ["30 minutes", "45 minutes", "60 minutes", "90 minutes", "120 minutes", "To be agreed"]],
                 ["Support option", support, (value) => { setSupport(value); setOpsCopied(false); }, ["Self-delivery pack", "Bespoke presentation development", "Presentation development and delivery"]],
                 ["Delivery format", deliveryFormat, (value) => { setDeliveryFormat(value); setOpsCopied(false); }, ["Online", "In person"]],
               ].map(([label, value, setter, options]) => (
