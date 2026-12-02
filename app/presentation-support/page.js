@@ -7,6 +7,7 @@ import { getRootIdentity } from "../../lib/rootIdentity";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
+import { OPS_BRIEF_OPTIONS } from "../../lib/interventionOpsBrief";
 import { supabase } from "../../lib/supabase";
 
 export default function PresentationSupportPage() {
@@ -14,6 +15,7 @@ export default function PresentationSupportPage() {
   const [priorityFocus, setPriorityFocus] = useState([]);
   const canRequestWorkshop = recommendation && recommendation.key !== "baseline-participation";
   const [organisationName, setOrganisationName] = useState("");
+  const [organisationId, setOrganisationId] = useState("");
   const [loadingRecommendation, setLoadingRecommendation] = useState(true);
   const [recommendationError, setRecommendationError] = useState("");
 
@@ -71,6 +73,17 @@ export default function PresentationSupportPage() {
           setRecommendation(snapshot.initiative);
           setPriorityFocus(snapshot.priorityFocus || []);
           setOrganisationName(org.name || "");
+          setOrganisationId(orgId);
+          setOpsTitle(snapshot.initiative.workshopTitle || "");
+          setOpsGoal(snapshot.initiative.expectedOutcome || "");
+          setOpsNotes([
+            `ROOT RECOMMENDATION: ${snapshot.initiative.workshopTitle}`,
+            `ROOT REASON: ${snapshot.initiative.reason}`,
+            `INTENDED OUTCOME: ${snapshot.initiative.expectedOutcome}`,
+            `ANONYMOUS OBSERVATION PRIORITIES: ${(snapshot.priorityFocus || []).map((item) => item.label).filter(Boolean).slice(0, 6).join(", ") || "None additionally supplied"}`,
+            "EVIDENCE BOUNDARY: Use only the anonymous aggregate context shown here. Do not add individual findings or imply that an intervention caused an outcome.",
+            "MEASUREMENT: Agree the intended anonymous wellbeing outcome and review date before delivery. Keep attendance and workshop feedback separate from wellbeing movement.",
+          ].join("\n\n"));
         }
       } catch (error) {
         if (active) setRecommendationError(error?.message || "Recommendation unavailable.");
@@ -94,31 +107,22 @@ export default function PresentationSupportPage() {
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [wantsDiscussion, setWantsDiscussion] = useState(true);
+  const [resourceType, setResourceType] = useState("presentation");
+  const [fillLevel, setFillLevel] = useState("draft");
+  const [opsTitle, setOpsTitle] = useState("");
+  const [opsGoal, setOpsGoal] = useState("");
+  const [opsDeliverer, setOpsDeliverer] = useState("workplace trainer");
+  const [opsIntendedFor, setOpsIntendedFor] = useState("companies or workplace teams");
+  const [opsDeliveryContext, setOpsDeliveryContext] = useState("workplace session");
+  const [opsTone, setOpsTone] = useState("calm and professional");
+  const [opsNotes, setOpsNotes] = useState("");
   // A trace label, not organisational authority.
   const [proposalReference] = useState(() => typeof globalThis.crypto?.randomUUID === "function"
     ? `ROOT-INT-${globalThis.crypto.randomUUID()}` : "");
-  function buildOpsBrief() {
-    const priorities=(Array.isArray(priorityFocus)?priorityFocus:[])
-      .filter(item=>typeof item?.label==="string").slice(0,6)
-      .map(item=>item.label.trim().slice(0,100)).filter(Boolean);
-    return [
-      `RECOMMENDED INTERVENTION: ${recommendation.workshopTitle}`,
-      `PROPOSAL REFERENCE: ${proposalReference || "Not available"}`,
-      `ROOT REASON: ${recommendation.reason}`,
-      `INTENDED OUTCOME: ${recommendation.expectedOutcome}`,
-      `WORKSHOP CONTEXT: ${recommendation.workshopDescription||"To confirm with HR"}`,
-      `CURRENT OBSERVATION PRIORITIES: ${priorities.join(", ")||"None additionally supplied"}`,
-      `AUDIENCE: ${audience}`, `DURATION: ${duration}`,
-      `SUPPORT OPTION: ${delivery}`,`DELIVERY FORMAT: ${deliveryFormat}`,
-      `LOCATION: ${deliveryFormat==="In person"?(location.trim()||"To confirm"):"Online"}`,
-      "MEASUREMENT: Agree the primary anonymous wellbeing outcome before delivery; compare privacy-safe follow-up check-ins after confirmed delivery. Workshop feedback is separate evidence, not proof of cause.",
-      "CONTENT GUARDRAIL: Do not invent workforce statistics, individual health findings, attendance or proven outcomes.",
-      notes.trim()?`HR ADDITIONAL NOTES: ${notes.trim().slice(0,1200)}`:"",
-    ].filter(Boolean).join("\n\n").slice(0,5800);
-  }
+  const [requestId] = useState(() => globalThis.crypto?.randomUUID?.() || "");
 
  async function submitRequest() {
-  if (!canRequestWorkshop || !contactName.trim() || !contactEmail.trim()) {
+  if (!canRequestWorkshop || !organisationId || !requestId || !contactName.trim() || !contactEmail.trim()) {
     setError("Please enter your contact name and work email.");
     return;
   }
@@ -126,92 +130,42 @@ export default function PresentationSupportPage() {
   setError("");
 
   try {
-    const preparedBrief = buildOpsBrief();
-    const response = await fetch(
-      "https://roothealthops.com/api/proposal-requests",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (sessionError || !accessToken) throw new Error("Your sign-in session has expired. Sign in again to send the request.");
+    const response = await fetch("/api/intervention-proposal-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({
+        requestId,
+        organisationId,
+        input: {
+          requestType: "root_recommended",
+          contact: { name: contactName.trim(), email: contactEmail.trim(), phone: contactPhone.trim() },
+          request: {
+            subject: opsTitle,
+            delivery: `${delivery}; ${deliveryFormat}; ${deliveryFormat === "In person" ? (location.trim() || "location to confirm") : "online"}; discussion requested: ${wantsDiscussion ? "yes" : "no"}`,
+            requirements: notes.trim(),
+          },
+          fields: {
+            resourceType, fillLevel, title: opsTitle, goal: opsGoal, audience,
+            deliverer: opsDeliverer, intendedFor: opsIntendedFor,
+            deliveryContext: opsDeliveryContext, tone: opsTone, duration,
+            notes: [opsNotes, `PROPOSAL REFERENCE: ${proposalReference || "Not available"}`, `SUPPORT OPTION: ${delivery}`, `DELIVERY FORMAT: ${deliveryFormat}`, `LOCATION: ${deliveryFormat === "In person" ? (location.trim() || "To confirm") : "Online"}`, notes.trim() ? `HR ADDITIONAL REQUIREMENTS: ${notes.trim()}` : ""].filter(Boolean).join("\n\n"),
+          },
+          context: {
+            recommendation: `${recommendation.workshopTitle}. ${recommendation.reason}. ${recommendation.workshopDescription || ""}`,
+            employerConcern: "None supplied on the Root Recommended path.",
+            intendedOutcomes: opsGoal,
+          },
         },
-        body: JSON.stringify({
-          initiative: recommendation.title,
-          initiative_key: recommendation.key,
-          intervention_name: recommendation.workshopTitle,
-          intervention_reference: proposalReference,
-          workshop_title: recommendation.workshopTitle,
-          recommendation_reason: recommendation.reason,
-          recommendation_description: recommendation.workshopDescription,
-          priority_summary: (Array.isArray(priorityFocus)?priorityFocus:[])
-            .filter(item=>typeof item?.label==="string").slice(0,6)
-            .map(item=>item.label.trim().slice(0,100)).filter(Boolean).join(", "),
-          measurement_requirements: "Agree primary anonymous outcome before intervention, evaluate protected paired check-ins after confirmed delivery; record workshop feedback separately.",
-          expected_outcome: recommendation.expectedOutcome,
-          desired_outcomes: recommendation.expectedOutcome,
-          client_organisation: organisationName,
-          audience,
-          duration,
-          delivery_preference: delivery,
-          delivery_format: deliveryFormat,
-          location,
-          estimated_investment:
-            delivery === "Self-delivery pack"
-              ? "Included with subscription"
-              : delivery === "Bespoke presentation development"
-              ? "£395"
-              : deliveryFormat === "Online"
-              ? "From £1,500, no travel expenses"
-              : "From £1,500 plus travel/accommodation expenses",
-         notify_email: "david@fuelgeist.co.uk",
-contact_name: contactName,
-contact_email: contactEmail,
-contact_phone: contactPhone,
-wants_discussion: wantsDiscussion,
-notes: preparedBrief,
-hr_additional_notes: notes,
-source: "root-health-v2",
-        }),
-      }
-    );
-
+      }),
+    });
     const result = await response.json().catch(() => null);
-
-    if (!response.ok || !result?.success) {
-      throw new Error(
-        result?.error || "The proposal request could not be sent."
-      );
-    }
-    await fetch("https://formspree.io/f/xkgvgnkw", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  },
-  body: JSON.stringify({
-    subject: "New Root Health proposal request",
-    contact_name: contactName,
-    contact_email: contactEmail,
-    contact_phone: contactPhone,
-    initiative: recommendation.title,
-    initiative_key: recommendation.key,
-    workshop: recommendation.workshopTitle,
-    recommendation_reason: recommendation.reason,
-    expected_outcome: recommendation.expectedOutcome,
-    desired_outcomes: recommendation.expectedOutcome,
-    client_organisation: organisationName,
-    audience,
-    duration,
-    support_option: delivery,
-    delivery_format: deliveryFormat,
-    location,
-    wants_discussion: wantsDiscussion ? "Yes" : "No",
-    notes,
-  }),
-});
+    if (!response.ok || !result?.success) throw new Error(result?.error || "The proposal email could not be confirmed.");
     setSubmitted(true);
   } catch (e) {
-    console.error("Proposal request failed:", e);
-    setError(e?.message || "The proposal request could not be sent.");
+    setError(e?.message || "The proposal email could not be confirmed. Check enquiries before retrying.");
   } finally {
     setSubmitting(false);
   }
@@ -387,21 +341,46 @@ source: "root-health-v2",
           placeholder="Add anything useful about the audience, timing, tone, or internal priorities."
         />
 
+        <section aria-labelledby="ops-brief-heading" style={{ marginTop: 26, padding: 20, borderRadius: 18, background: "rgba(235,241,230,.7)" }}>
+          <h3 id="ops-brief-heading" style={{ marginTop: 0 }}>Copy-ready Root Health Ops brief</h3>
+          <p style={styles.text}>Review and edit each proposed value before sending. These are the fields used by Ops Create Resource; the suggested defaults are not confirmed delivery commitments.</p>
+          <label style={styles.label}>Resource type</label>
+          <select style={styles.input} value={resourceType} onChange={(e) => setResourceType(e.target.value)}>{OPS_BRIEF_OPTIONS.resourceTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label style={styles.label}>Fill level</label>
+          <select style={styles.input} value={fillLevel} onChange={(e) => setFillLevel(e.target.value)}>{OPS_BRIEF_OPTIONS.fillLevels.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label style={styles.label}>Title / topic</label>
+          <input style={styles.input} maxLength={200} value={opsTitle} onChange={(e) => setOpsTitle(e.target.value)} />
+          <label style={styles.label}>Goal / intended outcome</label>
+          <textarea style={{ ...styles.input, minHeight: 90 }} maxLength={1200} value={opsGoal} onChange={(e) => setOpsGoal(e.target.value)} />
+          <label style={styles.label}>Audience</label>
+          <input style={styles.input} maxLength={300} value={audience} onChange={(e) => setAudience(e.target.value)} />
+          <label style={styles.label}>Who is delivering this? <span>(suggested; confirm)</span></label>
+          <select style={styles.input} value={opsDeliverer} onChange={(e) => setOpsDeliverer(e.target.value)}>{OPS_BRIEF_OPTIONS.deliverers.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label style={styles.label}>Who is this for?</label>
+          <select style={styles.input} value={opsIntendedFor} onChange={(e) => setOpsIntendedFor(e.target.value)}>{OPS_BRIEF_OPTIONS.intendedFor.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label style={styles.label}>How will this be used or delivered?</label>
+          <select style={styles.input} value={opsDeliveryContext} onChange={(e) => setOpsDeliveryContext(e.target.value)}>{OPS_BRIEF_OPTIONS.deliveryContexts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label style={styles.label}>Tone</label>
+          <input style={styles.input} maxLength={200} value={opsTone} onChange={(e) => setOpsTone(e.target.value)} />
+          <label style={styles.label}>Duration</label>
+          <select style={styles.input} value={duration} onChange={(e) => setDuration(e.target.value)}><option>30 minutes</option><option>45 minutes</option><option>60 minutes</option><option>To be agreed</option></select>
+          <label style={styles.label}>Notes — editable creative remit</label>
+          <textarea style={{ ...styles.input, minHeight: 170 }} maxLength={5000} value={opsNotes} onChange={(e) => setOpsNotes(e.target.value)} placeholder="Root recommendation context, anonymous evidence boundaries, intended outcomes and delivery guidance." />
+        </section>
+
         {error ? <p style={styles.error}>{error}</p> : null}
 
         {submitted ? (
   <div style={styles.success}>
     <h3 style={{ marginTop: 0 }}>
-      Proposal request received ✅
+      Email request sent ✅
     </h3>
 
     <p>
-      Thank you. Your request has been received and is now under review.
+      Thank you. Your edited request was emailed to enquiries@roothealth.app for manual entry into Root Health Ops.
     </p>
 
-    <p>We'll assess the workforce pattern identified by Root and prepare a tailored proposal based on your organisation's needs.</p>
-
-    <p><strong>Expected response:</strong> Within 2 working days.</p>
+    <p>No separate Ops proposal record was created automatically.</p>
 
     <p>
       <strong>Your contact email has been recorded as:</strong>
@@ -415,7 +394,7 @@ source: "root-health-v2",
             onClick={submitRequest}
             disabled={submitting}
           >
-            {submitting ? "Submitting..." : "Submit Proposal Request"}
+            {submitting ? "Sending email…" : "Email intervention request"}
           </button>
         )}
         </> : <p style={styles.text}>A targeted workshop request will become available when Root has sufficient anonymous workforce evidence.</p>}
