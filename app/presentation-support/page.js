@@ -260,6 +260,8 @@ export default function PresentationSupportPage() {
           <option>30 minutes</option>
           <option>45 minutes</option>
           <option>60 minutes</option>
+          <option>90 minutes</option>
+          <option>120 minutes</option>
           <option>To be agreed</option>
         </select>
 
@@ -363,7 +365,7 @@ export default function PresentationSupportPage() {
           <label style={styles.label}>Tone</label>
           <input style={styles.input} maxLength={200} value={opsTone} onChange={(e) => setOpsTone(e.target.value)} />
           <label style={styles.label}>Duration</label>
-          <select style={styles.input} value={duration} onChange={(e) => setDuration(e.target.value)}><option>30 minutes</option><option>45 minutes</option><option>60 minutes</option><option>To be agreed</option></select>
+          <select style={styles.input} value={duration} onChange={(e) => setDuration(e.target.value)}><option>30 minutes</option><option>45 minutes</option><option>60 minutes</option><option>90 minutes</option><option>120 minutes</option><option>To be agreed</option></select>
           <label style={styles.label}>Notes — editable creative remit</label>
           <textarea style={{ ...styles.input, minHeight: 170 }} maxLength={5000} value={opsNotes} onChange={(e) => setOpsNotes(e.target.value)} placeholder="Root recommendation context, anonymous evidence boundaries, intended outcomes and delivery guidance." />
         </section>
