@@ -34,6 +34,13 @@ test("Special Interest submits one authenticated email using editable Ops fields
   assert.doesNotMatch(special, /roothealthops\.com\/api\/proposal-requests|formspree\.io/);
 });
 
+test("90 and 120 minute selections are available and included in the Special Interest handoff", () => {
+  for (const duration of ["90 minutes", "120 minutes"]) {
+    assert.ok(special.includes(`"${duration}"`), `Missing duration option: ${duration}`);
+    assert.ok(special.includes("duration,notes:opsNotes.trim()||defaultOpsNotes"), "Selected duration is not included in the email fields");
+  }
+});
+
 test("sensitive subjects retain organisational-duty warning and no fabricated measurements", () => {
   assert.match(special, /bullying\|harassment\|accessibility/);
   assert.match(special, /must never replace a fair investigation/);
