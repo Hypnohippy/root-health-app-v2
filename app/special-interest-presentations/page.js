@@ -130,7 +130,7 @@ export default function SpecialInterestPresentationsPage() {
         <p className="specialEyebrow">02 / SHAPE THE PRESENTATION</p>
         <div className="specialGrid">
           <label>Audience<select value={audience} onChange={event=>setAudience(event.target.value)}>{["Employees","Managers","Leadership Team","Employees and Managers"].map(item=><option key={item}>{item}</option>)}</select></label>
-          <label>Preferred duration<select value={duration} onChange={event=>setDuration(event.target.value)}>{["30 minutes","45 minutes","60 minutes","To be agreed"].map(item=><option key={item}>{item}</option>)}</select></label>
+          <label>Preferred duration<select value={duration} onChange={event=>setDuration(event.target.value)}>{["30 minutes","45 minutes","60 minutes","90 minutes","120 minutes","To be agreed"].map(item=><option key={item}>{item}</option>)}</select></label>
           <label>Support option<select value={delivery} onChange={event=>setDelivery(event.target.value)}>{["Self-delivery pack","Bespoke presentation development","Presentation development and delivery"].map(item=><option key={item}>{item}</option>)}</select></label>
           <label>Delivery format<select value={format} onChange={event=>setFormat(event.target.value)}>{["Online","In person"].map(item=><option key={item}>{item}</option>)}</select></label>
         </div>
@@ -154,7 +154,7 @@ export default function SpecialInterestPresentationsPage() {
           <label>Who is this for?<select value={intendedFor} onChange={event=>setIntendedFor(event.target.value)}>{OPS_BRIEF_OPTIONS.intendedFor.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
           <label>How will this be used or delivered?<select value={deliveryContext} onChange={event=>setDeliveryContext(event.target.value)}>{OPS_BRIEF_OPTIONS.deliveryContexts.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
           <label>Tone<input value={tone} maxLength={200} onChange={event=>setTone(event.target.value)}/></label>
-          <label>Duration<select value={duration} onChange={event=>setDuration(event.target.value)}>{["30 minutes","45 minutes","60 minutes","To be agreed"].map(value=><option key={value}>{value}</option>)}</select></label>
+          <label>Duration<select value={duration} onChange={event=>setDuration(event.target.value)}>{["30 minutes","45 minutes","60 minutes","90 minutes","120 minutes","To be agreed"].map(value=><option key={value}>{value}</option>)}</select></label>
           <label>Notes — editable creative remit<textarea value={opsNotes||defaultOpsNotes} maxLength={5000} onChange={event=>setOpsNotes(event.target.value)} rows={10}/></label>
         </section>
         <label className="specialCheck"><input type="checkbox" checked={discussion} onChange={event=>setDiscussion(event.target.checked)}/> I'd like to discuss this with a specialist.</label>
