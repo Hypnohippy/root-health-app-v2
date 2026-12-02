@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const page = readFileSync(new URL("../app/presentation-support/page.js", import.meta.url), "utf8");
+const special = readFileSync(new URL("../app/special-interest-presentations/page.js", import.meta.url), "utf8");
 const review = readFileSync(new URL("../app/intervention-review/page.js", import.meta.url), "utf8");
 const { buildOpsReadyBrief } = await import("../lib/interventionOpsBrief.js");
 
@@ -25,6 +26,21 @@ test("Root Recommended brief has the exact Ops Create Resource labels and eviden
   assert.match(brief, /do not add individual findings/i);
   assert.match(brief, /alex@example\.test/);
   assert.match(brief, /Additional HR requirements: Accessible slides/);
+});
+
+test("90 and 120 minute Root Recommended selections reach the Ops-ready email brief", () => {
+  for (const duration of ["90 minutes", "120 minutes"]) {
+    assert.ok(page.includes(`<option>${duration}</option>`), `Missing duration option: ${duration}`);
+    assert.ok(special.includes(`"${duration}"`), `Missing Special Interest duration option: ${duration}`);
+    const brief = buildOpsReadyBrief({
+      requestType: "root_recommended", organisation: "Fictional Works", contact: {},
+      request: { subject: fields.title }, fields: { ...fields, duration },
+      context: { recommendation: "Aggregate recovery priority", intendedOutcomes: fields.goal },
+    });
+    assert.ok(brief.includes(`Duration: ${duration}`), `Duration not preserved: ${duration}`);
+  }
+  assert.match(page, /duration,\s*notes:/);
+  assert.match(special, /duration,notes:opsNotes\.trim\(\)\|\|defaultOpsNotes/);
 });
 
 test("Special Interest is explicitly employer-requested and does not claim Root evidence", () => {
