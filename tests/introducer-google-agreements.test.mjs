@@ -26,6 +26,28 @@ test('current effective policy wins; future/expired policies and internal notes 
   assert.throws(()=>agreementTerms(intro,[]),/effective/);
   assert.throws(()=>agreementTerms({...intro,contact_email:'bad'},[policy]),/email/);
 });
+test('agreement preparation selects a policy effective on its future UTC start date',()=>{
+  const datedIntro={...intro,agreement_start_date:'2026-12-04'};
+  const futurePolicy={...policy,commission_percent:15,effective_from:'2026-12-04T00:00:00Z'};
+  const terms=agreementTerms(datedIntro,[futurePolicy],'None',new Date('2026-12-03T12:00:00Z'));
+  assert.equal(terms.commission_percent,15);
+  assert.equal(terms.agreement_start,'2026-12-04');
+});
+test('agreement preparation rejects a policy that starts after its agreement date',()=>{
+  const datedIntro={...intro,agreement_start_date:'2026-12-04'};
+  const laterPolicy={...policy,effective_from:'2026-12-05T00:00:00Z'};
+  assert.throws(()=>agreementTerms(datedIntro,[laterPolicy],'None',new Date('2026-12-03T12:00:00Z')),/effective/);
+});
+test('agreement preparation rejects a policy that expires before its agreement date',()=>{
+  const datedIntro={...intro,agreement_start_date:'2026-12-04'};
+  const expiredPolicy={...policy,effective_from:'2026-12-01T00:00:00Z',effective_until:'2026-12-03T23:59:59Z'};
+  assert.throws(()=>agreementTerms(datedIntro,[expiredPolicy],'None',new Date('2026-12-03T12:00:00Z')),/effective/);
+});
+test('introducers without a start date continue to use policies effective today',()=>{
+  const currentPolicy={...policy,commission_percent:18,effective_from:'2026-12-03T00:00:00Z'};
+  const terms=agreementTerms(intro,[currentPolicy],'None',new Date('2026-12-03T12:00:00Z'));
+  assert.equal(terms.commission_percent,18);
+});
 test('all 14 placeholders have literal replacements; percent is not doubled and Special Terms are explicit',()=>{
   const t=agreementTerms(intro,[policy],'Only the agreed services.');const values=replacements(t);
   assert.equal(Object.keys(values).length,14);assert.equal(values.COMMISSION_PERCENT,'20');assert.equal(values.SPECIAL_TERMS,t.special_terms);
@@ -43,6 +65,13 @@ test('terms mismatch is derived and accepted history remains visible',()=>{
   assert.equal(publicAgreementState(state).needsUpdating,false);
   assert.equal(publicAgreementState({...state,policies:[{...policy,commission_percent:25}]}).needsUpdating,true);
   assert.equal(termsHash({...terms(),special_terms:'New'} )===a.terms_hash,false);
+});
+test('admin agreement status uses the policy effective on the future agreement start date',()=>{
+  const datedIntro={...intro,agreement_start_date:'2099-12-04'};
+  const futurePolicy={...policy,commission_percent:15,effective_from:'2099-12-04T00:00:00Z'};
+  const state=publicAgreementState({introducer:datedIntro,policies:[futurePolicy],agreements:[],operations:[]});
+  assert.equal(state.configurationError,null);
+  assert.equal(state.currentTerms.commission_percent,15);
 });
 
 test('Resend uses only the stored recipient and never automatically retries ambiguous delivery',async()=>{
