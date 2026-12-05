@@ -1,6 +1,6 @@
 import { authorizeProfessionalIntroducer, professionalDemoErrorResponse } from "../../../../lib/professionalIntroducerDemoAuth.server.js";
 import { handleOrganisationInsights } from "../../../../lib/organisationInsightsServer.js";
-import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../../lib/introducerPlaybookAiBudget.server.js";
+import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi, IntroducerAiBudgetError } from "../../../../lib/introducerPlaybookAiBudget.server.js";
 import { isIntroducerDeployment } from "../../../../lib/introducerRestrictedActions.server.js";
 
 export const runtime = "nodejs";
@@ -124,6 +124,9 @@ export async function POST(request) {
     return reply({ answer, fictional: true, organisationName: evidence.employer });
   } catch (error) {
     console.error("INTRODUCER_WORKPLACE_ASK_ROOT_REQUEST_FAILED", error?.name || "unknown");
+    if (error instanceof IntroducerAiBudgetError) {
+      return reply({ error: error.publicMessage, code: error.code }, error.status);
+    }
     return reply({ error: error?.message?.includes("£10")
       ? "The shared £10 monthly demonstration AI allowance has been reached."
       : "Ask Root is temporarily unavailable. No employer data has been changed." }, 503);

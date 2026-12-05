@@ -7,6 +7,14 @@ import {
 import { formatHealthContextForPrompt } from "../../../lib/personalHealthContext.js";
 import { ALLERGY_CLARIFICATION_PROMPT, foodPlanSafetyDecision } from "../../../lib/rootFoodPlanSafety.js";
 import { summariseStructuredBodyObservation } from "../../../lib/bodySignalModel.js";
+import { isIntroducerDeployment } from "../../../lib/introducerRestrictedActions.server.js";
+import { authorizeProfessionalIntroducer } from "../../../lib/professionalIntroducerDemoAuth.server.js";
+import {
+  beginIntroducerRootCoachAi,
+  finishIntroducerPlaybookAi,
+  IntroducerAiBudgetError,
+} from "../../../lib/introducerPlaybookAiBudget.server.js";
+import { realtimeProviderApiKey } from "../../../lib/realtimeSessionGuard.server.js";
 
 export const runtime = "nodejs";
 
@@ -205,8 +213,21 @@ function summariseSharedKnowledge(knowledge = null) {
   ].join("\n");
 }
 export async function POST(req) {
+  let introducerReservation = null;
+  let introducerAccess = null;
+  let introducerProviderSucceeded = false;
+  const introducer = isIntroducerDeployment(process.env);
   try {
-    const body = await req.json();
+    if (introducer) {
+      const contentLength = Number(req.headers.get("content-length") || 0);
+      if (contentLength > 32_768) return Response.json({ error: "This Coach request is too large.", code: "request_too_large" }, { status: 413 });
+      introducerAccess = await authorizeProfessionalIntroducer({ request: req });
+    }
+    const rawBody = introducer ? await req.text() : null;
+    if (introducer && new TextEncoder().encode(rawBody || "").byteLength > 32_768) {
+      return Response.json({ error: "This Coach request is too large.", code: "request_too_large" }, { status: 413 });
+    }
+    const body = introducer ? JSON.parse(rawBody || "{}") : await req.json();
 
    const {
   userName,
@@ -221,6 +242,9 @@ export async function POST(req) {
   journey,
 } = body;
     const clean = String(message || "").trim();
+    if (introducer && (!clean || clean.length > 2_000)) {
+      return Response.json({ error: "Please keep your Coach message under 2,000 characters.", code: "message_invalid" }, { status: 400 });
+    }
 const lowerMessage = clean.toLowerCase();
 
 const crisisDetected =
@@ -355,9 +379,10 @@ const rootContext = buildRootContext({
   mindEntries,
   journalEntries,
 });
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = introducer ? realtimeProviderApiKey("introducer") : process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
+      if (introducer) return Response.json({ error: "The demonstration Coach is temporarily unavailable.", code: "provider_unavailable" }, { status: 503 });
       return Response.json({
         reply: "OpenAI key missing — cannot generate coach response.",
       });
@@ -1395,6 +1420,7 @@ Use phrases like:
 "Let’s keep this simple."
 `;
 
+    if (introducer) introducerReservation = await beginIntroducerRootCoachAi({ request: req, access: introducerAccess });
     const openAIResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -1404,6 +1430,7 @@ Use phrases like:
       body: JSON.stringify({
         model: "gpt-4o-mini",
         temperature: 0.65,
+            ...(introducer ? { max_completion_tokens: 900 } : {}),
         messages: [
           { role: "system", content: systemPrompt },
           ...(Array.isArray(conversation)
@@ -1419,14 +1446,24 @@ Use phrases like:
 
     if (!openAIResponse.ok) {
       const errorText = await openAIResponse.text();
+      if (introducer) {
+        console.error("INTRODUCER_ROOT_COACH_PROVIDER_REJECTED", openAIResponse.status);
+        return Response.json({ error: "The Coach could not respond just now. Your message was not saved as an answer.", code: "provider_unavailable" }, { status: 502 });
+      }
       return Response.json({
         reply: "AI error: " + errorText,
       });
     }
 
     const data = await openAIResponse.json();
+    const generatedReply = data?.choices?.[0]?.message?.content;
+    if (introducer && (typeof generatedReply !== "string" || !generatedReply.trim())) {
+      console.error("INTRODUCER_ROOT_COACH_EMPTY_PROVIDER_RESPONSE");
+      return Response.json({ error: "The Coach did not return an answer. Please try again.", code: "provider_unavailable" }, { status: 502 });
+    }
+    introducerProviderSucceeded = introducer;
     const reply =
-      data?.choices?.[0]?.message?.content ||
+      generatedReply ||
       "I’m here with you. Let’s slow this down and look at one thing at a time.";
 
     const reflectiveOptions = [];
@@ -1486,11 +1523,24 @@ return Response.json({
   emotionalState,
 }); 
   } catch (err) {
+    if (introducer) {
+      const status = err instanceof IntroducerAiBudgetError ? err.status : Number(err?.status) || 500;
+      const code = err instanceof IntroducerAiBudgetError ? err.code : status === 401 ? "authentication_required" : status === 403 ? "access_denied" : "coach_unavailable";
+      const error = err instanceof IntroducerAiBudgetError
+        ? err.publicMessage
+        : status === 401 ? "Please sign in again to use the demonstration Coach."
+          : status === 403 ? "Your Introducer demonstration access is unavailable."
+            : "The Coach is temporarily unavailable. Please try again shortly.";
+      console.error("INTRODUCER_ROOT_COACH_REQUEST_FAILED", code);
+      return Response.json({ error, code }, { status, headers: { "Cache-Control": "no-store" } });
+    }
     console.error("ROOT COACH ERROR:", err);
 
     return Response.json({
       reply: "Error: " + (err.message || "Unknown error"),
     });
+  } finally {
+    await finishIntroducerPlaybookAi(introducerReservation, introducerProviderSucceeded);
   }
 }
 import { buildTrackerCoachContext } from "../../../lib/trackerEvidenceContext.js";

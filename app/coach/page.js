@@ -513,6 +513,7 @@ if (!previousUserMessage) {
     setThinking(true);
     setVoiceState("thinking");
 
+    let coachResponseSucceeded = false;
     try {
       const investigationResult = await persistInvestigationIntent(clean);
       if (!investigationResult.ok) {
@@ -524,9 +525,14 @@ if (!previousUserMessage) {
         setVoiceState("ready");
         return;
       }
+      const { data: coachSessionData } = await supabase.auth.getSession();
+      const coachAccessToken = coachSessionData?.session?.access_token;
       const res = await fetch("/api/root-coach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(coachAccessToken ? { Authorization: `Bearer ${coachAccessToken}` } : {}),
+        },
         body: JSON.stringify({
   profileKey,
   userName: name,
@@ -543,6 +549,12 @@ if (!previousUserMessage) {
       });
 
      const json = await res.json();
+      if (!res.ok || json?.error || typeof json?.reply !== "string") {
+        const failure = new Error("Coach request failed");
+        failure.coachCode = json?.code || "coach_unavailable";
+        throw failure;
+      }
+      coachResponseSucceeded = true;
 
       const acknowledgementSaved = await persistInvestigationAcknowledgement(
         json.investigationAcknowledgement
@@ -573,12 +585,21 @@ const escalation = json.coachEscalation || null;
 },
       ]);
     } catch (error) {
+      const userMessage = error?.coachCode === "monthly_budget_exhausted"
+        ? "The £10 monthly demonstration AI allowance has been reached. It resets at the start of next month."
+        : error?.coachCode === "fx_rate_unavailable"
+          ? "The demonstration's monthly currency-rate check is temporarily unavailable. Your allowance has not been increased; please try again later."
+          : error?.coachCode === "authentication_required"
+            ? "Your sign-in has expired. Please sign in again to continue."
+            : error?.coachCode === "access_denied"
+              ? "Your Introducer demonstration access is unavailable. Please contact Root Health."
+              : "The Coach is temporarily unavailable. Please try again shortly.";
       setMessages((prev) => [
         ...prev,
-        { role: "coach", content: "Something interrupted my response, but I’m still here." },
+        { role: "coach", content: userMessage },
       ]);
     }
-if (journey && journey.currentStage === "coach") {
+if (coachResponseSucceeded && journey && journey.currentStage === "coach") {
   setShowJourneyNext(true);
 
   const updatedJourney = {

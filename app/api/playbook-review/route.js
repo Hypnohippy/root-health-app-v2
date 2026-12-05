@@ -1,5 +1,5 @@
 import { isIntroducerDeployment } from "../../../lib/introducerRestrictedActions.server.js";
-import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../lib/introducerPlaybookAiBudget.server.js";
+import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi, IntroducerAiBudgetError } from "../../../lib/introducerPlaybookAiBudget.server.js";
 import { getSupabasePublicKeyIfConfigured } from "../../../lib/supabasePublicKey.js";
 import { createSupabaseKeyCompatibleClient as createClient } from "../../../lib/supabaseKeyCompatibleClient.js";
 import { buildRootHealthEducationPolicy } from "../../../lib/rootHealthEducationPolicy.js";
@@ -193,6 +193,9 @@ Rules:
     });
   } catch (error) {
     if (isIntroducerDeployment(process.env)) console.error("INTRODUCER_PLAYBOOK_REVIEW_FAILED");
+    if (isIntroducerDeployment(process.env) && error instanceof IntroducerAiBudgetError) {
+      return Response.json({ ok: false, error: error.publicMessage, code: error.code }, { status: error.status });
+    }
     return Response.json(
       { ok: false, error: error?.message || "Playbook review failed." },
       { status: 500 }
