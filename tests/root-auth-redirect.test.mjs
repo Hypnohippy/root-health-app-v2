@@ -20,6 +20,13 @@ test("introducer Preview uses only its configured stable HTTPS callback", () => 
   );
 });
 
+test("the approved isolated budget release branch keeps the same pinned introducer recovery origin", () => {
+  assert.equal(buildRootAuthRedirectUrl({
+    ...preview,
+    gitBranch: "codex/introducer-shared-ai-budget",
+  }), "https://partners-preview.roothealth.app/reset-password?next=%2Fintroducer");
+});
+
 test("introducer Preview fails closed when its stable URL is missing or unsafe", () => {
   assert.equal(buildRootAuthRedirectUrl({ ...preview, previewBaseUrl: "" }), null);
   assert.equal(
@@ -94,3 +101,4 @@ test("customer recovery host must be exact, independently allowlisted, and never
     { customerAllowedOrigins: "" },
   ]) assert.equal(buildRootAuthRedirectUrl({ ...valid, ...bad }), null);
 });
+

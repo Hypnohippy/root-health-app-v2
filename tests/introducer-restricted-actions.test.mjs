@@ -106,6 +106,10 @@ test("each protected distribution action category is represented by the route po
 
 test("introducer mode requires explicit branch, project, isolated database, production identity and protected auth origin", () => {
   assert.equal(introducerDeploymentStatus(introducerEnv), "introducer_verified");
+  const releaseBranchEnv = { ...introducerEnv, VERCEL_GIT_COMMIT_REF: "codex/introducer-shared-ai-budget" };
+  assert.equal(introducerDeploymentStatus(releaseBranchEnv), "introducer_verified");
+  assert.equal(isIntroducerDeployment(releaseBranchEnv), true);
+  assert.equal(introducerDeploymentStatus({ ...releaseBranchEnv, VERCEL_GIT_COMMIT_REF: "codex/unapproved-introducer-branch" }), "misconfigured");
   for (const env of [
     { ...introducerEnv, ROOT_DEPLOYMENT_MODE: undefined },
     { ...introducerEnv, ROOT_DEPLOYMENT_MODE: "production" },
@@ -151,6 +155,7 @@ test("dedicated introducer project remains restricted even when Vercel labels it
     assert.equal(shouldBlockIntroducerAction(path, introducerProductionEnv), action, path);
   }
   assert.equal(isUnmeteredIntroducerAiRoute("/api/root-coach"), false);
+  assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_GIT_COMMIT_REF: "codex/introducer-shared-ai-budget" }), "introducer_verified");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_GIT_COMMIT_REF: "main" }), "misconfigured");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, NEXT_PUBLIC_SUPABASE_URL: productionEnv.NEXT_PUBLIC_SUPABASE_URL }), "misconfigured");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_PROJECT_ID: "prj_XRyykP2byrJeHZ5hkI3QpGOjF2oO" }), "misconfigured");
@@ -246,3 +251,4 @@ test("unrecognised deployment mode does not block Production or local developmen
   assert.equal(isIntroducerDeployment(env), false);
   assert.equal(shouldBlockIntroducerAction("/api/organisation/workforce-invitations", env), null);
 });
+
