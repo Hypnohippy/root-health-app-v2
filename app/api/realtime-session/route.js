@@ -434,16 +434,22 @@ Sound like a calm, emotionally regulated human being.
       introducerReservation = await reserveRealtimeSessionAllowance({ admin: access.admin, userId: access.user.id, grantId: access.grant.id });
       if (!introducerReservation.allowed) {
         const denialMessages = {
-          monthly_fx_rate_unconfigured: "Live Voice Coach is temporarily unavailable while Root updates this month's budget exchange rate. Other available Root features remain usable.",
+          monthly_fx_rate_unconfigured: "The demonstration's monthly currency-rate check is temporarily unavailable. The allowance has not been increased; please try again later.",
           grant_inactive: "Your live Voice Coach access has expired or was revoked. Other available Root features remain usable.",
           voice_policy_disabled: "Live Voice Coach is paused for this Preview. Other available Root features remain usable.",
           user_allocation_disabled: "Live Voice Coach is not enabled for your demonstration account. Ask Root Health if you need access.",
           user_daily_limit: "Your live Voice Coach allocation is used for now. You can continue with other available Root features.",
           active_session: "A live Voice Coach session is already open for your account.",
-          project_estimated_budget: "Live Voice Coach is paused because the shared monthly demonstration budget is reserved. You can continue with other available Root features.",
+          project_estimated_budget: "The £10 monthly demonstration AI allowance has been reached. It resets at the start of next month.",
           session_duration_policy_invalid: "Live Voice Coach is temporarily unavailable while its session limits are reviewed.",
         };
-        return Response.json({ error: denialMessages[introducerReservation.denialReason] || "Live Voice Coach is unavailable under the current demonstration policy." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+        const status = introducerReservation.denialReason === "monthly_fx_rate_unconfigured" ? 503 : 429;
+        const code = introducerReservation.denialReason === "monthly_fx_rate_unconfigured"
+          ? "fx_rate_unavailable"
+          : introducerReservation.denialReason === "project_estimated_budget"
+            ? "monthly_budget_exhausted"
+            : introducerReservation.denialReason || "voice_unavailable";
+        return Response.json({ error: denialMessages[introducerReservation.denialReason] || "Live Voice Coach is unavailable under the current demonstration policy.", code }, { status, headers: { "Cache-Control": "no-store" } });
       }
       if (!Number.isInteger(introducerReservation.maxSessionSeconds)
         || !Number.isInteger(introducerReservation.plannedSessionSeconds)

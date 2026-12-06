@@ -1,5 +1,5 @@
 import { isIntroducerDeployment } from "../../../lib/introducerRestrictedActions.server.js";
-import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../lib/introducerPlaybookAiBudget.server.js";
+import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi, IntroducerAiBudgetError } from "../../../lib/introducerPlaybookAiBudget.server.js";
 export const runtime = "nodejs";
 
 export async function POST(req) {
@@ -163,6 +163,10 @@ export async function POST(req) {
   } catch (error) {
     if (!isIntroducerDeployment(process.env)) console.error("ROOT DICTATION ROUTE ERROR:", error);
     else console.error("INTRODUCER_PLAYBOOK_DICTATION_FAILED");
+
+    if (isIntroducerDeployment(process.env) && error instanceof IntroducerAiBudgetError) {
+      return Response.json({ ok: false, error: error.publicMessage, code: error.code }, { status: error.status });
+    }
 
     return Response.json(
       {

@@ -383,7 +383,7 @@ test("Voice Coach remains grant-scoped and provider-backed AI is not exposed by 
   assert.doesNotMatch(gateway, /api\/realtime-session|api\/root-coach|api\/transcribe|openai\.com/i);
   assert.match(coach, /termination_controls_pending/);
   assert.match(coach, /Ask Root Health to authorise it/);
-  assert.match(restricted, /"\/api\/root-coach"/);
+  assert.doesNotMatch(restricted, /"\/api\/root-coach"/);
   assert.match(restricted, /"\/api\/playbook-review"/);
 });
 

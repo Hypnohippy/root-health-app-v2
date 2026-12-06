@@ -85,10 +85,11 @@ test("Next proxy applies the server-side policy and emits a non-cacheable 403", 
   assert.doesNotMatch(source, /request\.method/);
 });
 
-test("unmetered AI provider routes fail closed only in introducer Preview while metered Realtime and Production remain available", async () => {
+test("only unmetered AI provider routes fail closed while metered Root Coach and Realtime remain available", async () => {
   const source = await readFile(new URL("../proxy.js", import.meta.url), "utf8");
   for (const path of UNMETERED_INTRODUCER_AI_ROUTES) assert.equal(isUnmeteredIntroducerAiRoute(path), true, path);
   assert.equal(isUnmeteredIntroducerAiRoute("/api/realtime-session"), false);
+  assert.equal(isUnmeteredIntroducerAiRoute("/api/root-coach"), false);
   assert.match(source, /isIntroducerDeployment\(process\.env\)\s*&&\s*isUnmeteredIntroducerAiRoute/);
   for (const path of UNMETERED_INTRODUCER_AI_ROUTES) {
     assert.equal(isIntroducerDeployment(introducerEnv), true, path);
@@ -105,6 +106,10 @@ test("each protected distribution action category is represented by the route po
 
 test("introducer mode requires explicit branch, project, isolated database, production identity and protected auth origin", () => {
   assert.equal(introducerDeploymentStatus(introducerEnv), "introducer_verified");
+  const releaseBranchEnv = { ...introducerEnv, VERCEL_GIT_COMMIT_REF: "codex/introducer-shared-ai-budget" };
+  assert.equal(introducerDeploymentStatus(releaseBranchEnv), "introducer_verified");
+  assert.equal(isIntroducerDeployment(releaseBranchEnv), true);
+  assert.equal(introducerDeploymentStatus({ ...releaseBranchEnv, VERCEL_GIT_COMMIT_REF: "codex/unapproved-introducer-branch" }), "misconfigured");
   for (const env of [
     { ...introducerEnv, ROOT_DEPLOYMENT_MODE: undefined },
     { ...introducerEnv, ROOT_DEPLOYMENT_MODE: "production" },
@@ -149,7 +154,8 @@ test("dedicated introducer project remains restricted even when Vercel labels it
   for (const [path, action] of prohibitedRoutes) {
     assert.equal(shouldBlockIntroducerAction(path, introducerProductionEnv), action, path);
   }
-  assert.equal(isUnmeteredIntroducerAiRoute("/api/root-coach"), true);
+  assert.equal(isUnmeteredIntroducerAiRoute("/api/root-coach"), false);
+  assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_GIT_COMMIT_REF: "codex/introducer-shared-ai-budget" }), "introducer_verified");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_GIT_COMMIT_REF: "main" }), "misconfigured");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, NEXT_PUBLIC_SUPABASE_URL: productionEnv.NEXT_PUBLIC_SUPABASE_URL }), "misconfigured");
   assert.equal(introducerDeploymentStatus({ ...introducerProductionEnv, VERCEL_PROJECT_ID: "prj_XRyykP2byrJeHZ5hkI3QpGOjF2oO" }), "misconfigured");
@@ -216,6 +222,22 @@ test("genuine Coach UI asks for microphone access only when the server-reported 
   assert.match(source, /session-safety controls are completed/);
 });
 
+test("written Coach shares the atomic AI budget and never renders failed HTTP responses as answers", async () => {
+  const route = await readFile(new URL("../app/api/root-coach/route.js", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../app/coach/page.js", import.meta.url), "utf8");
+  const budget = await readFile(new URL("../lib/introducerPlaybookAiBudget.server.js", import.meta.url), "utf8");
+  assert.match(route, /authorizeProfessionalIntroducer\(\{ request: req \}\)/);
+  assert.match(route, /beginIntroducerRootCoachAi\(\{ request: req, access: introducerAccess \}\)/);
+  assert.match(route, /finishIntroducerPlaybookAi\(introducerReservation, introducerProviderSucceeded\)/);
+  assert.match(route, /realtimeProviderApiKey\("introducer"\)/);
+  assert.match(route, /openAIResponse\.ok/);
+  assert.match(budget, /kind: "root_coach"/);
+  assert.match(budget, /reserve_professional_introducer_ai_operation/);
+  assert.match(ui, /if \(!res\.ok \|\| json\?\.error \|\| typeof json\?\.reply !== "string"\)/);
+  assert.match(ui, /monthly_budget_exhausted/);
+  assert.match(ui, /fx_rate_unavailable/);
+});
+
 test("a selected introducer deployment with missing, malformed or Production-matching identity fails closed", () => {
   for (const env of [
     { ROOT_DEPLOYMENT_MODE: "introducer" },
@@ -229,3 +251,4 @@ test("unrecognised deployment mode does not block Production or local developmen
   assert.equal(isIntroducerDeployment(env), false);
   assert.equal(shouldBlockIntroducerAction("/api/organisation/workforce-invitations", env), null);
 });
+
