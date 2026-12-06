@@ -34,6 +34,7 @@ const rootEnv = {
 const previewEnv = {
   ...rootEnv,
   ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED: "true",
+  ROOT_INTRODUCER_AI_BUDGET_BRIDGE_SECRET: "test-only-budget-secret-with-at-least-32-bytes",
   VERCEL_ENV: "preview",
   VERCEL_GIT_COMMIT_REF: "codex/global-admin-introducer-ai-budget",
   ROOT_INTRODUCER_ONBOARDING_ENABLED: undefined,
@@ -79,6 +80,7 @@ test("commercial onboarding Production settings cannot authorize the budget brid
   assert.equal(introducerAiBudgetBridgeReady(rootEnv), false);
   assert.throws(() => introducerAiBudgetBridgeUrl(rootEnv), /not enabled/);
   assert.equal(introducerAiBudgetBridgeReady(previewEnv), true);
+  assert.equal(introducerAiBudgetBridgeReady({ ...previewEnv, ROOT_INTRODUCER_AI_BUDGET_BRIDGE_SECRET: undefined }), false);
   assert.equal(introducerAiBudgetBridgeUrl(previewEnv), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
   for (const changed of [
     { VERCEL_GIT_COMMIT_REF: "main" },
