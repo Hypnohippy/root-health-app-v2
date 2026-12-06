@@ -617,6 +617,14 @@ test('Global Admin budget migration preserves £50 base, applies auditable month
       has_table_privilege('service_role','public.professional_introducer_ai_budget_adjustments','update') as service_update`);
     assert.deepEqual(privileges.rows[0], { anon_exec: false, auth_exec: false, service_exec: true, service_update: false });
 
+    await db.exec(`insert into public.professional_introducer_voice_denials(id,user_id,grant_id,denial_reason,occurred_at)
+        values ('60000000-0000-4000-8000-000000000001','${userA}','${grantId}','historical_fixture',now()-interval '31 days');
+      insert into public.professional_introducer_voice_usage(
+        id,user_id,grant_id,started_at,planned_session_expires_at,session_expires_at,provider_hard_expires_at,
+        reserved_cost_usd,reserved_cost_gbp,termination_status,terminated_at
+      ) values ('60000000-0000-4000-8000-000000000002','${userA}','${grantId}',now()-interval '31 days',
+        now()-interval '31 days'+interval '5 minutes',now()-interval '31 days'+interval '10 minutes',now()-interval '31 days'+interval '15 minutes',
+        0.01,0.01,'terminated',now()-interval '31 days'+interval '15 minutes');`);
     const previousMonth = await db.query(`select (date_trunc('month', now() at time zone 'Europe/London') - interval '1 month')::date as month`);
     await db.query(`update public.professional_introducer_voice_policy set monthly_budget_gbp=125,monthly_budget_period=$1 where singleton=true`, [previousMonth.rows[0].month]);
     const synced = await db.query(`select * from public.sync_professional_introducer_ai_budget_period()`);
@@ -624,6 +632,11 @@ test('Global Admin budget migration preserves £50 base, applies auditable month
     assert.equal(Number(synced.rows[0].monthly_budget_gbp), 50);
     const rolled = await db.query(`select monthly_budget_gbp,monthly_budget_base_gbp from public.professional_introducer_voice_policy where singleton=true`);
     assert.equal(Number(rolled.rows[0].monthly_budget_gbp), 50);
+    const retainedAfterRollover = await db.query(`select
+      (select count(*)::int from public.professional_introducer_voice_denials where id='60000000-0000-4000-8000-000000000001') as denials,
+      (select count(*)::int from public.professional_introducer_voice_usage where id='60000000-0000-4000-8000-000000000002') as voice_usage,
+      (select count(*)::int from public.professional_introducer_ai_budget_adjustments where request_id='${requestId}') as audit`);
+    assert.deepEqual(retainedAfterRollover.rows[0], { denials: 1, voice_usage: 1, audit: 1 });
     await db.exec(`update public.professional_introducer_voice_policy set enabled=true,server_termination_ready=true,
       monthly_budget_gbp=0.55,monthly_budget_base_gbp=0.55,monthly_budget_period=date_trunc('month',now() at time zone 'Europe/London')::date,
       usd_per_gbp=1.5,fx_period=date_trunc('month',now() at time zone 'Europe/London')::date,fx_source='fixture'
@@ -636,6 +649,10 @@ test('Global Admin budget migration preserves £50 base, applies auditable month
       db.query(`select * from public.reserve_professional_introducer_voice_session('${userA}','${grantId}')`),
     ]);
     await db.exec('reset role');
+    const retainedHistory = await db.query(`select
+      (select count(*)::int from public.professional_introducer_voice_denials where id='60000000-0000-4000-8000-000000000001') as denials,
+      (select count(*)::int from public.professional_introducer_voice_usage where id='60000000-0000-4000-8000-000000000002') as voice_usage`);
+    assert.deepEqual(retainedHistory.rows[0], { denials: 1, voice_usage: 1 });
     const total = await db.query(`select
       (select coalesce(sum(reserved_cost_gbp),0) from public.professional_introducer_ai_usage where created_at >= date_trunc('month',now() at time zone 'Europe/London') at time zone 'Europe/London')+
       (select coalesce(sum(reserved_cost_gbp),0) from public.professional_introducer_voice_usage where started_at >= date_trunc('month',now() at time zone 'Europe/London') at time zone 'Europe/London' and termination_status <> 'creation_failed') as amount`);
@@ -835,3 +852,4 @@ test('RLS is enabled for every allowlisted table and client access is explicit',
     assert.equal(triggerResult.rows[0].reason_for_interest, 'trigger dependency preserved');
   } finally { await db.close(); }
 });
+
