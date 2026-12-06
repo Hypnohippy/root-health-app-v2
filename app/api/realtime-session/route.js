@@ -440,7 +440,7 @@ Sound like a calm, emotionally regulated human being.
           user_allocation_disabled: "Live Voice Coach is not enabled for your demonstration account. Ask Root Health if you need access.",
           user_daily_limit: "Your live Voice Coach allocation is used for now. You can continue with other available Root features.",
           active_session: "A live Voice Coach session is already open for your account.",
-          project_estimated_budget: "The £10 monthly demonstration AI allowance has been reached. It resets at the start of next month.",
+          project_estimated_budget: "The shared monthly demonstration AI allowance has been reached. It resets at the start of next UK calendar month.",
           session_duration_policy_invalid: "Live Voice Coach is temporarily unavailable while its session limits are reviewed.",
         };
         const status = introducerReservation.denialReason === "monthly_fx_rate_unconfigured" ? 503 : 429;

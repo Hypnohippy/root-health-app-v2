@@ -586,7 +586,7 @@ const escalation = json.coachEscalation || null;
       ]);
     } catch (error) {
       const userMessage = error?.coachCode === "monthly_budget_exhausted"
-        ? "The £10 monthly demonstration AI allowance has been reached. It resets at the start of next month."
+        ? "The shared monthly demonstration AI allowance has been reached. It resets at the start of next UK calendar month."
         : error?.coachCode === "fx_rate_unavailable"
           ? "The demonstration's monthly currency-rate check is temporarily unavailable. Your allowance has not been increased; please try again later."
           : error?.coachCode === "authentication_required"

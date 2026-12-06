@@ -148,7 +148,7 @@ export async function GET(request) {
       actualCostUsd: Number(entry.actualCostUsd.toFixed(6)),
       actualCostGbp: Number(entry.actualCostGbp.toFixed(6)),
     })),
-    note: "Voice and Playbook reservations share the £10 estimated ceiling. Actual provider costs are not fully reconciled; the GBP reservation ceiling is not a guaranteed provider billing cap.",
+    note: "Written Coach, Voice and Playbook reservations share the current estimated monthly ceiling. Actual provider costs are not fully reconciled; the GBP reservation ceiling is not a guaranteed provider billing cap.",
   }, { headers: noStore });
 }
 
@@ -168,7 +168,6 @@ export async function PATCH(request) {
 
   const fields = {
     enabled: ["voicePolicyEnabled", (value) => typeof value === "boolean"],
-    monthly_budget_gbp: ["monthlyBudgetGbp", (value) => Number.isFinite(value) && value >= 0 && value < 100000000],
     usd_per_gbp: ["usdPerGbp", (value) => Number.isFinite(value) && value > 0 && value < 100000],
     fx_period: ["fxPeriod", (value) => typeof value === "string" && /^\d{4}-\d{2}-01$/.test(value)],
     fx_source: ["fxSource", (value) => typeof value === "string" && value.trim().length >= 3 && value.trim().length <= 300],
@@ -180,6 +179,9 @@ export async function PATCH(request) {
     warning_before_seconds: ["warningBeforeSeconds", (value) => Number.isInteger(value) && value >= 0 && value <= 3600],
     alert_threshold_percent: ["alertThresholdPercent", (value) => Number.isInteger(value) && value >= 1 && value <= 100],
   };
+  if (Object.hasOwn(body, "monthlyBudgetGbp")) {
+    return Response.json({ error: "Monthly allowance changes must be approved through Root Global Admin." }, { status: 403, headers: noStore });
+  }
   const args = {};
   for (const [column, [key, valid]] of Object.entries(fields)) {
     if (!Object.hasOwn(body, key)) continue;
