@@ -33,7 +33,11 @@ function rowFor(users, userId) {
 }
 
 async function signedAction(request) {
-  if (!isIntroducerDeployment(process.env)) return { error: response({ ok: false, code: "deployment_not_approved", error: "Budget bridge is unavailable in this deployment." }, 404) };
+  if (!isIntroducerDeployment(process.env) ||
+      process.env.ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED !== "true" ||
+      String(process.env.ROOT_INTRODUCER_AI_BUDGET_BRIDGE_SECRET || "").length < 32) {
+    return { error: response({ ok: false, code: "deployment_not_approved", error: "Budget bridge is unavailable in this deployment." }, 404) };
+  }
   // Vercel Trusted Sources validates the caller's OIDC token at the deployment
   // edge. The edge credential is not an application-level header contract;
   // this handler separately requires the signed Root assertion below.
@@ -45,7 +49,7 @@ async function signedAction(request) {
   } catch { return { error: response({ ok: false, code: "assertion_payload_invalid", error: "A valid signed budget request is required." }, 400) }; }
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
   if (!raw || raw.assertion !== bearer) return { error: response({ ok: false, code: "assertion_transport_mismatch", error: "A signed Root administrator assertion is required." }, 401) };
-  const assertion = verifyIntroducerAiBudgetAssertion(bearer, process.env.ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET);
+  const assertion = verifyIntroducerAiBudgetAssertion(bearer, process.env.ROOT_INTRODUCER_AI_BUDGET_BRIDGE_SECRET);
   if (!assertion) return { error: response({ ok: false, code: "assertion_signature_or_claims_invalid", error: "The signed Root budget assertion is invalid or expired." }, 401) };
   if (assertion.action !== raw.action) return { error: response({ ok: false, code: "assertion_action_mismatch", error: "The signed action does not match the request." }, 401) };
   if (assertion.budgetMonth !== londonMonthStart(new Date())) return { error: response({ ok: false, code: "budget_month_mismatch", error: "The signed budget month is not current." }, 401) };
@@ -218,3 +222,4 @@ export async function POST(request) {
     } });
   }
 }
+
