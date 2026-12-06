@@ -15,8 +15,9 @@ test("Global Admin Preview mode is allowed only on the exact isolated feature br
   assert.match(route, /isIntroducerDeployment\(process\.env\)/);
 });
 
-test("Preview bridge requires Vercel trusted-source OIDC and a signed short-lived Root assertion", () => {
-  assert.match(route, /x-vercel-trusted-oidc-idp-token/);
+test("Preview bridge relies on edge-verified Trusted Sources and requires a signed short-lived Root assertion", () => {
+  assert.match(route, /Vercel Trusted Sources validates the caller's OIDC token at the deployment/);
+  assert.doesNotMatch(route, /request\.headers\.get\([\"']x-vercel-trusted-oidc-idp-token[\"']\)/);
   assert.match(route, /authorization/i);
   assert.match(route, /verifyIntroducerAiBudgetAssertion/);
   assert.match(route, /assertion\.budgetMonth !== londonMonthStart/);
@@ -35,7 +36,6 @@ test("Preview bridge requires Vercel trusted-source OIDC and a signed short-live
 test("Budget bridge failures expose only safe diagnostic categories", () => {
   for (const code of [
     "deployment_not_approved",
-    "trusted_identity_missing",
     "assertion_payload_too_large",
     "assertion_payload_invalid",
     "assertion_transport_mismatch",
