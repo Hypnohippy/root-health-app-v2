@@ -13,11 +13,14 @@ test("Global Admin Preview mode is allowed only on the exact isolated feature br
   assert.equal(isApprovedIntroducerPreviewBranch("codex/introducer-ai-budget-admin-evil"), false);
   assert.equal(isApprovedIntroducerPreviewBranch("main"), false);
   assert.match(route, /isIntroducerDeployment\(process\.env\)/);
+  assert.match(route, /ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED/);
+  assert.match(route, /ROOT_INTRODUCER_AI_BUDGET_BRIDGE_SECRET/);
+  assert.doesNotMatch(route, /ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET/);
 });
 
 test("Preview bridge relies on edge-verified Trusted Sources and requires a signed short-lived Root assertion", () => {
   assert.match(route, /Vercel Trusted Sources validates the caller's OIDC token at the deployment/);
-  assert.doesNotMatch(route, /request\.headers\.get\([\"']x-vercel-trusted-oidc-idp-token[\"']\)/);
+  assert.doesNotMatch(route, /request\.headers\.get\(["']x-vercel-trusted-oidc-idp-token["']\)/);
   assert.match(route, /authorization/i);
   assert.match(route, /verifyIntroducerAiBudgetAssertion/);
   assert.match(route, /assertion\.budgetMonth !== londonMonthStart/);
@@ -62,3 +65,4 @@ test("Snapshot contract reports actual Voice cost separately from estimated rese
   assert.match(route, /adjustmentHistory/);
   assert.match(route, /sync_professional_introducer_ai_budget_period/);
 });
+
