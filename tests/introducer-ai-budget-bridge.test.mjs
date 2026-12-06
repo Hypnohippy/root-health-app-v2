@@ -7,6 +7,7 @@ import {
 } from "../lib/professionalIntroducerOnboarding.server.js";
 import {
   callIntroducerAiBudgetBridge,
+  introducerAiBudgetBridgeReady,
   introducerAiBudgetBridgeUrl,
   londonBudgetMonth,
 } from "../lib/introducerAiBudgetBridge.server.js";
@@ -64,6 +65,30 @@ test("Root targets only the exact configured isolated Introducer Preview project
   assert.throws(() => introducerAiBudgetBridgeUrl({ ...rootEnv, ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva" }), /target is invalid|not enabled/);
   assert.throws(() => introducerAiBudgetBridgeUrl({ ...rootEnv, ROOT_AUTH_PREVIEW_URL: "https://attacker.example" }), /target is invalid|not enabled/);
   assert.equal(londonBudgetMonth(new Date("2027-01-01T00:30:00.000Z")), "2027-01-01");
+});
+
+test("only the protected Root budget feature Preview can use the bridge; existing Production gate is unchanged", () => {
+  const preview = {
+    ...rootEnv,
+    ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED: "true",
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "codex/global-admin-introducer-ai-budget",
+    ROOT_INTRODUCER_ONBOARDING_ENABLED: undefined,
+  };
+  assert.equal(introducerAiBudgetBridgeReady(rootEnv), true);
+  assert.equal(introducerAiBudgetBridgeReady(preview), true);
+  assert.equal(introducerAiBudgetBridgeUrl(preview), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
+  for (const changed of [
+    { VERCEL_GIT_COMMIT_REF: "main" },
+    { VERCEL_PROJECT_ID: "another-project" },
+    { ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED: "false" },
+    { ROOT_INTRODUCER_HANDOFF_MODE: "customer" },
+    { ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "another-database" },
+    { NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co" },
+    { ROOT_INTRODUCER_PREVIEW_ALLOWED_ORIGINS: "https://attacker.example" },
+  ]) {
+    assert.equal(introducerAiBudgetBridgeReady({ ...preview, ...changed }), false);
+  }
 });
 
 test("Root sends signed server-to-server request with trusted OIDC and no browser credential forwarding", async () => {
