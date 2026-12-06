@@ -31,6 +31,13 @@ const rootEnv = {
   ROOT_INTRODUCER_PREVIEW_ALLOWED_ORIGINS: "https://root-health-introducer-demo-6epomoi78.vercel.app",
   ROOT_INTRODUCER_ALLOWED_CALLBACK_ORIGINS: "https://roothealth.app,https://www.roothealth.app",
 };
+const previewEnv = {
+  ...rootEnv,
+  ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED: "true",
+  VERCEL_ENV: "preview",
+  VERCEL_GIT_COMMIT_REF: "codex/global-admin-introducer-ai-budget",
+  ROOT_INTRODUCER_ONBOARDING_ENABLED: undefined,
+};
 
 function snapshotAssertion() {
   return {
@@ -61,23 +68,18 @@ test("budget increase assertions accept only approved increments and a recorded 
 });
 
 test("Root targets only the exact configured isolated Introducer Preview project and origin", () => {
-  assert.equal(introducerAiBudgetBridgeUrl(rootEnv), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
-  assert.throws(() => introducerAiBudgetBridgeUrl({ ...rootEnv, ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva" }), /target is invalid|not enabled/);
-  assert.throws(() => introducerAiBudgetBridgeUrl({ ...rootEnv, ROOT_AUTH_PREVIEW_URL: "https://attacker.example" }), /target is invalid|not enabled/);
+  assert.throws(() => introducerAiBudgetBridgeUrl(rootEnv), /not enabled/);
+  assert.equal(introducerAiBudgetBridgeUrl(previewEnv), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
+  assert.throws(() => introducerAiBudgetBridgeUrl({ ...previewEnv, ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva" }), /target is invalid|not enabled/);
+  assert.throws(() => introducerAiBudgetBridgeUrl({ ...previewEnv, ROOT_AUTH_PREVIEW_URL: "https://attacker.example" }), /target is invalid|not enabled/);
   assert.equal(londonBudgetMonth(new Date("2027-01-01T00:30:00.000Z")), "2027-01-01");
 });
 
-test("only the protected Root budget feature Preview can use the bridge; existing Production gate is unchanged", () => {
-  const preview = {
-    ...rootEnv,
-    ROOT_INTRODUCER_AI_BUDGET_BRIDGE_ENABLED: "true",
-    VERCEL_ENV: "preview",
-    VERCEL_GIT_COMMIT_REF: "codex/global-admin-introducer-ai-budget",
-    ROOT_INTRODUCER_ONBOARDING_ENABLED: undefined,
-  };
-  assert.equal(introducerAiBudgetBridgeReady(rootEnv), true);
-  assert.equal(introducerAiBudgetBridgeReady(preview), true);
-  assert.equal(introducerAiBudgetBridgeUrl(preview), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
+test("commercial onboarding Production settings cannot authorize the budget bridge", () => {
+  assert.equal(introducerAiBudgetBridgeReady(rootEnv), false);
+  assert.throws(() => introducerAiBudgetBridgeUrl(rootEnv), /not enabled/);
+  assert.equal(introducerAiBudgetBridgeReady(previewEnv), true);
+  assert.equal(introducerAiBudgetBridgeUrl(previewEnv), "https://root-health-introducer-demo-6epomoi78.vercel.app/api/internal/introducer-ai-budget");
   for (const changed of [
     { VERCEL_GIT_COMMIT_REF: "main" },
     { VERCEL_PROJECT_ID: "another-project" },
@@ -87,7 +89,7 @@ test("only the protected Root budget feature Preview can use the bridge; existin
     { NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co" },
     { ROOT_INTRODUCER_PREVIEW_ALLOWED_ORIGINS: "https://attacker.example" },
   ]) {
-    assert.equal(introducerAiBudgetBridgeReady({ ...preview, ...changed }), false);
+    assert.equal(introducerAiBudgetBridgeReady({ ...previewEnv, ...changed }), false);
   }
 });
 
@@ -96,19 +98,19 @@ test("Root sends signed server-to-server request with trusted OIDC and no browse
   const report = { monthlyBudgetGbp: 50 };
   const result = await callIntroducerAiBudgetBridge({
     action: "snapshot", actor, request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
-    now, env: rootEnv,
+    now, env: previewEnv,
     fetcher: async (url, options) => {
       sent = { url, options };
       return { ok: true, status: 200, json: async () => ({ ok: true, report }) };
     },
   });
   assert.deepEqual(result, report);
-  assert.equal(sent.url, introducerAiBudgetBridgeUrl(rootEnv));
+  assert.equal(sent.url, introducerAiBudgetBridgeUrl(previewEnv));
   assert.equal(sent.options.headers["x-vercel-trusted-oidc-idp-token"], "oidc-test-only");
   assert.equal(sent.options.redirect, "error");
   assert.equal(sent.options.cache, "no-store");
   assert.equal(sent.options.headers["Content-Type"], "application/json");
-  await assert.rejects(callIntroducerAiBudgetBridge({ action: "snapshot", actor, request: { headers: new Headers() }, now, env: rootEnv, fetcher: async () => { throw new Error("must not run"); } }), /OIDC/);
+  await assert.rejects(callIntroducerAiBudgetBridge({ action: "snapshot", actor, request: { headers: new Headers() }, now, env: previewEnv, fetcher: async () => { throw new Error("must not run"); } }), /OIDC/);
 });
 
 test("Root surfaces only allowlisted bridge failure categories without exposing downstream details", async () => {
@@ -116,7 +118,7 @@ test("Root surfaces only allowlisted bridge failure categories without exposing 
     callIntroducerAiBudgetBridge({
       action: "snapshot", actor,
       request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
-      now, env: rootEnv,
+      now, env: previewEnv,
       fetcher: async () => ({ ok: false, status: 401, json: async () => ({ ok: false, code: "trusted_identity_missing", error: "private token detail" }) }),
     }),
     (error) => error.code === "trusted_identity_missing" &&
@@ -127,7 +129,7 @@ test("Root surfaces only allowlisted bridge failure categories without exposing 
     callIntroducerAiBudgetBridge({
       action: "snapshot", actor,
       request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
-      now, env: rootEnv,
+      now, env: previewEnv,
       fetcher: async () => ({ ok: false, status: 401, json: async () => ({ ok: false, code: "unknown_private_code", error: "private token detail" }) }),
     }),
     (error) => error.code === "protected_preview_rejected_request" &&
@@ -140,7 +142,7 @@ test("an approved increase returns its audit receipt even when the Preview also 
   const result = await callIntroducerAiBudgetBridge({
     action: "increase", actor, requestId: "50000000-0000-4000-8000-000000000002",
     incrementGbp: 25, reason: "Approved demonstration sessions", request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
-    now, env: rootEnv,
+    now, env: previewEnv,
     fetcher: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, adjustment, report: { monthlyBudgetGbp: 75 } }) }),
   });
   assert.deepEqual(result, adjustment);
@@ -165,3 +167,4 @@ test("Global Admin proxy is Root-admin authenticated, same-origin for writes, an
   assert.match(page, /<IntroducerAiBudgetPanel \/>/);
   assert.doesNotMatch(panel, /SUPABASE_SERVICE_ROLE_KEY|ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET/);
 });
+
