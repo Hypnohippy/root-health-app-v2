@@ -111,6 +111,30 @@ test("Root sends signed server-to-server request with trusted OIDC and no browse
   await assert.rejects(callIntroducerAiBudgetBridge({ action: "snapshot", actor, request: { headers: new Headers() }, now, env: rootEnv, fetcher: async () => { throw new Error("must not run"); } }), /OIDC/);
 });
 
+test("Root surfaces only allowlisted bridge failure categories without exposing downstream details", async () => {
+  await assert.rejects(
+    callIntroducerAiBudgetBridge({
+      action: "snapshot", actor,
+      request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
+      now, env: rootEnv,
+      fetcher: async () => ({ ok: false, status: 401, json: async () => ({ ok: false, code: "trusted_identity_missing", error: "private token detail" }) }),
+    }),
+    (error) => error.code === "trusted_identity_missing" &&
+      error.message === "The Introducer Preview did not receive the trusted Root Preview identity." &&
+      !error.message.includes("private token detail"),
+  );
+  await assert.rejects(
+    callIntroducerAiBudgetBridge({
+      action: "snapshot", actor,
+      request: { headers: new Headers({ "x-vercel-oidc-token": "oidc-test-only" }) },
+      now, env: rootEnv,
+      fetcher: async () => ({ ok: false, status: 401, json: async () => ({ ok: false, code: "unknown_private_code", error: "private token detail" }) }),
+    }),
+    (error) => error.code === "protected_preview_rejected_request" &&
+      error.message === "The protected Introducer Preview rejected the request before returning a budget-specific reason.",
+  );
+});
+
 test("an approved increase returns its audit receipt even when the Preview also returns a refreshed snapshot", async () => {
   const adjustment = { newMonthlyBudgetGbp: 75, incrementGbp: 25, month: "2026-12-01" };
   const result = await callIntroducerAiBudgetBridge({
@@ -133,6 +157,7 @@ test("Global Admin proxy is Root-admin authenticated, same-origin for writes, an
   assert.match(route, /body\.confirmed !== true/);
   assert.match(route, /\[25, 50, 100\]/);
   assert.match(route, /Cache-Control.*no-store/);
+  assert.match(route, /code: safe\.code/);
   assert.match(panel, /70% warning/);
   assert.match(panel, /90% warning/);
   assert.match(panel, /Increase Allowance/);

@@ -27,7 +27,7 @@ function bridgeError(error) {
   const safe = error instanceof IntroducerAiBudgetBridgeError
     ? error
     : new IntroducerAiBudgetBridgeError("The isolated Introducer budget service is unavailable.");
-  return NextResponse.json({ ok: false, error: safe.message }, { status: safe.status, headers: NO_STORE });
+  return NextResponse.json({ ok: false, code: safe.code, error: safe.message }, { status: safe.status, headers: NO_STORE });
 }
 
 export async function GET(request) {
