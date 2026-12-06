@@ -234,7 +234,6 @@ begin
   perform pg_advisory_xact_lock(707052, 1);
   perform public.sync_professional_introducer_ai_budget_period();
   perform pg_advisory_xact_lock(707053, hashtext(p_user_id::text));
-  delete from public.professional_introducer_voice_denials d where d.occurred_at < v_now - interval '30 days';
   select * into v_policy from public.professional_introducer_voice_policy p where p.singleton is true;
   if not found or v_policy.enabled is not true or v_policy.monthly_budget_gbp <= 0 then
     insert into public.professional_introducer_voice_denials(user_id, grant_id, denial_reason) values (p_user_id, p_grant_id, 'voice_policy_disabled');
@@ -283,8 +282,6 @@ begin
       v_policy.monthly_budget_gbp, v_policy.alert_threshold_percent, null::uuid, v_planned_seconds, v_completion_grace_seconds, v_warning_before_seconds;
     return;
   end if;
-  delete from public.professional_introducer_voice_usage u where u.started_at < v_now - interval '30 days'
-    and (u.provider_call_id is null or u.terminated_at is not null);
   if exists (select 1 from public.professional_introducer_voice_usage u where u.user_id = p_user_id
       and u.termination_status <> 'creation_failed' and u.terminated_at is null
       and (u.provider_call_id is not null or u.session_expires_at > v_now
