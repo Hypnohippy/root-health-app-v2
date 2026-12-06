@@ -34,7 +34,9 @@ function rowFor(users, userId) {
 
 async function signedAction(request) {
   if (!isIntroducerDeployment(process.env)) return { error: response({ ok: false, code: "deployment_not_approved", error: "Budget bridge is unavailable in this deployment." }, 404) };
-  if (!request.headers.get("x-vercel-trusted-oidc-idp-token")) return { error: response({ ok: false, code: "trusted_identity_missing", error: "Protected Root identity is required." }, 401) };
+  // Vercel Trusted Sources validates the caller's OIDC token at the deployment
+  // edge. The edge credential is not an application-level header contract;
+  // this handler separately requires the signed Root assertion below.
   let raw = null;
   try {
     const body = await request.text();
