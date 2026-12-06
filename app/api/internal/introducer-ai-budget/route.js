@@ -33,20 +33,20 @@ function rowFor(users, userId) {
 }
 
 async function signedAction(request) {
-  if (!isIntroducerDeployment(process.env)) return { error: response({ error: "Budget bridge is unavailable in this deployment." }, 404) };
-  if (!request.headers.get("x-vercel-trusted-oidc-idp-token")) return { error: response({ error: "Protected Root identity is required." }, 401) };
+  if (!isIntroducerDeployment(process.env)) return { error: response({ ok: false, code: "deployment_not_approved", error: "Budget bridge is unavailable in this deployment." }, 404) };
+  if (!request.headers.get("x-vercel-trusted-oidc-idp-token")) return { error: response({ ok: false, code: "trusted_identity_missing", error: "Protected Root identity is required." }, 401) };
   let raw = null;
   try {
     const body = await request.text();
-    if (body.length > 8192) return { error: response({ error: "The signed budget request is too large." }, 413) };
+    if (body.length > 8192) return { error: response({ ok: false, code: "assertion_payload_too_large", error: "The signed budget request is too large." }, 413) };
     raw = JSON.parse(body);
-  } catch {}
+  } catch { return { error: response({ ok: false, code: "assertion_payload_invalid", error: "A valid signed budget request is required." }, 400) }; }
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-  if (!raw || raw.assertion !== bearer) return { error: response({ error: "A signed Root administrator assertion is required." }, 401) };
+  if (!raw || raw.assertion !== bearer) return { error: response({ ok: false, code: "assertion_transport_mismatch", error: "A signed Root administrator assertion is required." }, 401) };
   const assertion = verifyIntroducerAiBudgetAssertion(bearer, process.env.ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET);
-  if (!assertion || assertion.action !== raw.action || assertion.budgetMonth !== londonMonthStart(new Date())) {
-    return { error: response({ error: "The signed budget request is invalid, expired or for another month." }, 401) };
-  }
+  if (!assertion) return { error: response({ ok: false, code: "assertion_signature_or_claims_invalid", error: "The signed Root budget assertion is invalid or expired." }, 401) };
+  if (assertion.action !== raw.action) return { error: response({ ok: false, code: "assertion_action_mismatch", error: "The signed action does not match the request." }, 401) };
+  if (assertion.budgetMonth !== londonMonthStart(new Date())) return { error: response({ ok: false, code: "budget_month_mismatch", error: "The signed budget month is not current." }, 401) };
   return { assertion };
 }
 

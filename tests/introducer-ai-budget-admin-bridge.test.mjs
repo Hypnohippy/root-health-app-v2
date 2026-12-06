@@ -32,6 +32,21 @@ test("Preview bridge requires Vercel trusted-source OIDC and a signed short-live
   assert.equal(verifyIntroducerAiBudgetAssertion(token, secret, Date.parse("2026-12-06T12:03:00Z")), null);
 });
 
+test("Budget bridge failures expose only safe diagnostic categories", () => {
+  for (const code of [
+    "deployment_not_approved",
+    "trusted_identity_missing",
+    "assertion_payload_too_large",
+    "assertion_payload_invalid",
+    "assertion_transport_mismatch",
+    "assertion_signature_or_claims_invalid",
+    "assertion_action_mismatch",
+    "budget_month_mismatch",
+  ]) assert.match(route, new RegExp(`code: "${code}"`));
+  assert.match(route, /The signed Root budget assertion is invalid or expired/);
+  assert.doesNotMatch(route, /console\.log\(.*assertion|console\.log\(.*trusted/);
+});
+
 test("Legacy Introducer usage admin route cannot bypass the audited Global Admin allowance increase", () => {
   assert.match(usageRoute, /Object\.hasOwn\(body, "monthlyBudgetGbp"\)/);
   assert.match(usageRoute, /must be approved through Root Global Admin/);
