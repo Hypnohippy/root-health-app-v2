@@ -27,7 +27,7 @@ const FEATURES = {
     points: [
       ["Questions in context", "Ask about patterns in anonymous workforce wellbeing information and how these relate to business measures."],
       ["Responsible interpretation", "Understand evidence gaps and distinguish measured changes from possible explanations."],
-      ["Demonstration restriction", "Text questions use the same £10 monthly AI reservation allowance as Voice Coach and Playbook. No employee records or private reflections are transmitted."],
+      ["Demonstration restriction", "Text questions use the same shared monthly AI reservation allowance as Voice Coach and Playbook. No employee records or private reflections are transmitted."],
     ],
     link: "/executive-review",
     linkText: "Explore the fictional Executive Review",

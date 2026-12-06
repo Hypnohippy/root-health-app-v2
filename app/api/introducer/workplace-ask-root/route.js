@@ -127,9 +127,7 @@ export async function POST(request) {
     if (error instanceof IntroducerAiBudgetError) {
       return reply({ error: error.publicMessage, code: error.code }, error.status);
     }
-    return reply({ error: error?.message?.includes("£10")
-      ? "The shared £10 monthly demonstration AI allowance has been reached."
-      : "Ask Root is temporarily unavailable. No employer data has been changed." }, 503);
+    return reply({ error: "Ask Root is temporarily unavailable. No employer data has been changed." }, 503);
   } finally {
     await finishIntroducerPlaybookAi(reservation, providerSucceeded);
   }

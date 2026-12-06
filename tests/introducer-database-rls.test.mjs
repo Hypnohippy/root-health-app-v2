@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 const baseline = await readFile(new URL('../supabase/migrations/20261118150000_pr70_introducer_sanitized_baseline.sql', import.meta.url), 'utf8');
 const expiringPersonalAccess = await readFile(new URL('../supabase/migrations/20261118153000_pr70_expiring_personal_access.sql', import.meta.url), 'utf8');
 const introducerVoiceUsage = await readFile(new URL('../supabase/migrations/20261119120000_pr70_introducer_voice_entitlement_and_usage.sql', import.meta.url), 'utf8');
+const globalAdminBudget = await readFile(new URL('../supabase/migrations/20261206120000_introducer_ai_budget_global_admin.sql', import.meta.url), 'utf8');
 const sharedAiMigrations = await Promise.all([
   readFile(new URL('../supabase/migrations/20261129133000_introducer_shared_playbook_ai_budget.sql', import.meta.url), 'utf8'),
   readFile(new URL('../supabase/migrations/20261129140500_introducer_workplace_ask_root_shared_budget.sql', import.meta.url), 'utf8'),
@@ -567,6 +568,79 @@ test('month rollover excludes prior-month AI reservations while retaining the un
     await db.exec('reset role');
     const policy = await db.query(`select monthly_budget_gbp from public.professional_introducer_voice_policy where singleton=true`);
     assert.equal(Number(policy.rows[0].monthly_budget_gbp), 0.5);
+  } finally { await db.close(); }
+});
+
+test('Global Admin budget migration preserves £50 base, applies auditable month-only increments idempotently, and rolls over', async () => {
+  const { db, userA } = await fixture();
+  const requestId = '50000000-0000-4000-8000-000000000001';
+  const grantId = '40000000-0000-4000-8000-000000000001';
+  try {
+    await db.exec(globalAdminBudget);
+    const initial = await db.query(`select monthly_budget_gbp,monthly_budget_base_gbp,monthly_budget_period from public.professional_introducer_voice_policy where singleton=true`);
+    assert.equal(Number(initial.rows[0].monthly_budget_gbp), 50);
+    assert.equal(Number(initial.rows[0].monthly_budget_base_gbp), 50);
+
+    await db.exec('set role service_role');
+    const applied = await db.query(`select * from public.apply_professional_introducer_ai_budget_increase(
+      '${requestId}', date_trunc('month', now() at time zone 'Europe/London')::date, 25,
+      '${userA}', 'admin@example.test', 'Approved fictional demonstration activity')`);
+    assert.deepEqual(applied.rows[0], {
+      allowed: true, denial_reason: null, already_applied: false,
+      adjustment_id: applied.rows[0].adjustment_id,
+      budget_month: applied.rows[0].budget_month,
+      previous_budget_gbp: '50.0000', new_budget_gbp: '75.0000',
+    });
+    const replay = await db.query(`select * from public.apply_professional_introducer_ai_budget_increase(
+      '${requestId}', date_trunc('month', now() at time zone 'Europe/London')::date, 25,
+      '${userA}', 'admin@example.test', 'Approved fictional demonstration activity')`);
+    assert.equal(replay.rows[0].already_applied, true);
+    assert.equal(Number(replay.rows[0].new_budget_gbp), 75);
+    const conflict = await db.query(`select * from public.apply_professional_introducer_ai_budget_increase(
+      '${requestId}', date_trunc('month', now() at time zone 'Europe/London')::date, 50,
+      '${userA}', 'admin@example.test', 'Approved fictional demonstration activity')`);
+    assert.equal(conflict.rows[0].allowed, false);
+    const policyAfterTopup = await db.query(`select monthly_budget_gbp from public.professional_introducer_voice_policy where singleton=true`);
+    assert.equal(Number(policyAfterTopup.rows[0].monthly_budget_gbp), 75);
+    const audit = await db.query(`select actor_user_id,actor_email,increment_gbp,previous_budget_gbp,new_budget_gbp,reason
+      from public.professional_introducer_ai_budget_adjustments where request_id='${requestId}'`);
+    assert.deepEqual(audit.rows[0], {
+      actor_user_id: userA, actor_email: 'admin@example.test', increment_gbp: '25.0000',
+      previous_budget_gbp: '50.0000', new_budget_gbp: '75.0000', reason: 'Approved fictional demonstration activity',
+    });
+    await db.exec('reset role');
+
+    const privileges = await db.query(`select
+      has_function_privilege('anon','public.apply_professional_introducer_ai_budget_increase(uuid,date,numeric,uuid,text,text)','execute') as anon_exec,
+      has_function_privilege('authenticated','public.apply_professional_introducer_ai_budget_increase(uuid,date,numeric,uuid,text,text)','execute') as auth_exec,
+      has_function_privilege('service_role','public.apply_professional_introducer_ai_budget_increase(uuid,date,numeric,uuid,text,text)','execute') as service_exec,
+      has_table_privilege('service_role','public.professional_introducer_ai_budget_adjustments','update') as service_update`);
+    assert.deepEqual(privileges.rows[0], { anon_exec: false, auth_exec: false, service_exec: true, service_update: false });
+
+    const previousMonth = await db.query(`select (date_trunc('month', now() at time zone 'Europe/London') - interval '1 month')::date as month`);
+    await db.query(`update public.professional_introducer_voice_policy set monthly_budget_gbp=125,monthly_budget_period=$1 where singleton=true`, [previousMonth.rows[0].month]);
+    const synced = await db.query(`select * from public.sync_professional_introducer_ai_budget_period()`);
+    assert.equal(Number(synced.rows[0].base_budget_gbp), 50);
+    assert.equal(Number(synced.rows[0].monthly_budget_gbp), 50);
+    const rolled = await db.query(`select monthly_budget_gbp,monthly_budget_base_gbp from public.professional_introducer_voice_policy where singleton=true`);
+    assert.equal(Number(rolled.rows[0].monthly_budget_gbp), 50);
+    await db.exec(`update public.professional_introducer_voice_policy set enabled=true,server_termination_ready=true,
+      monthly_budget_gbp=0.55,monthly_budget_base_gbp=0.55,monthly_budget_period=date_trunc('month',now() at time zone 'Europe/London')::date,
+      usd_per_gbp=1.5,fx_period=date_trunc('month',now() at time zone 'Europe/London')::date,fx_source='fixture'
+      where singleton=true;
+      update public.professional_introducer_demo_access set voice_coach_enabled=true where id='${grantId}';
+      set role service_role;`);
+    const attempts = await Promise.all([
+      db.query(`select * from public.reserve_professional_introducer_ai_operation('${userA}','${grantId}','root_coach')`),
+      db.query(`select * from public.reserve_professional_introducer_ai_operation('${userA}','${grantId}','playbook_review')`),
+      db.query(`select * from public.reserve_professional_introducer_voice_session('${userA}','${grantId}')`),
+    ]);
+    await db.exec('reset role');
+    const total = await db.query(`select
+      (select coalesce(sum(reserved_cost_gbp),0) from public.professional_introducer_ai_usage where created_at >= date_trunc('month',now() at time zone 'Europe/London') at time zone 'Europe/London')+
+      (select coalesce(sum(reserved_cost_gbp),0) from public.professional_introducer_voice_usage where started_at >= date_trunc('month',now() at time zone 'Europe/London') at time zone 'Europe/London' and termination_status <> 'creation_failed') as amount`);
+    assert.ok(Number(total.rows[0].amount) <= 0.55 + 0.000001);
+    assert.ok(attempts.some((result) => result.rows[0].allowed === true));
   } finally { await db.close(); }
 });
 
