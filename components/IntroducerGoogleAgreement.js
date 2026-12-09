@@ -40,7 +40,7 @@ export default function IntroducerGoogleAgreement({introducer}) {
       if(!confirmed)return;
     }
     if(action==='send') {
-      confirmed=window.confirm(`${latest?.status==='sent'||uncertain?'Resend':'Send'} this agreement to ${latest?.terms_snapshot.contact_email}? Confirm its content matches the frozen commercial terms below. The first send freezes the review PDF; resends use that original copy, not later Google Doc edits.${uncertain?' The previous delivery outcome is uncertain. Check Resend (and Root sent mail for older SMTP attempts) first; this may send a duplicate.':''}`);
+      confirmed=window.confirm(`${retry?'Retry ':''}${latest?.status==='sent'||uncertain?'Resend':'Send'} this agreement to ${latest?.terms_snapshot.contact_email}? Confirm its content matches the frozen commercial terms below. The recipient receives document access only after this explicit confirmation. The first send freezes the review PDF; resends use that original copy, not later Google Doc edits.${uncertain?' The previous delivery outcome is uncertain. Check Resend (and Root sent mail for older SMTP attempts) first; this may send a duplicate.':''}`);
       if(!confirmed)return;
     }
     const body=retry || {action,introducerId:introducer.id,agreementId:latest?.id,requestId:crypto.randomUUID(),specialTerms:special,confirmed};
@@ -69,6 +69,7 @@ export default function IntroducerGoogleAgreement({introducer}) {
     {data && !data.googleConfigured && <p>Google agreement connection not configured.</p>}
     {data?.configurationError && <p role="alert">{data.configurationError}</p>}
     {mismatch && <p role="status" style={{color:'#88530b',fontWeight:600}}>Agreement needs updating</p>}
+    {latest?.status==='draft' && <p role="status">Private draft: only authorised Root administrators can access this document. Recipient access is granted only after you confirm Send Agreement.</p>}
     {uncertain && <p role="alert">Email delivery is uncertain. Check Resend (and Root sent mail for older SMTP attempts) before resending.</p>}
     {data && <>
       <label style={{display:'block',fontSize:14}}>Special Terms
