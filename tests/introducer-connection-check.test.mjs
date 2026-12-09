@@ -9,6 +9,8 @@ test("introducer diagnostic is strict Production-only, admin-gated and non-mutat
   assert.match(route, /await rootAgreementAccess\(request\)/);
   assert.match(route, /VERCEL_PROJECT_ID !== ROOT_COMMERCIAL_VERCEL_PROJECT_ID/);
   assert.match(route, /VERCEL_GIT_COMMIT_REF !== "main"/);
+  assert.match(route, /Protected Preview address is configured but failed validation/);
+  assert.match(route, /Protected Preview address is not configured/);
   assert.match(route, /method: "GET"/);
   assert.match(route, /"x-vercel-trusted-oidc-idp-token": token/);
   assert.match(route, /redirect: "manual"/);
