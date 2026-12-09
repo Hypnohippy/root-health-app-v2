@@ -194,7 +194,7 @@ test("verified archived acceptance prepares one Preview identity and sends one a
   assert.equal(c.onboarding.agreement_id, ids.agreement);
   assert.equal(c.onboarding.acceptance_id, ids.acceptance);
   assert.equal(c.onboarding.recipient_email, introducer.contact_email);
-  assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
+  assert.equal(c.onboarding.activation_expires_at, "2026-11-25T12:00:00.000Z");
   assert.equal(c.calls.preview.length, 3);
   assert.equal(JSON.parse(c.calls.preview[0].options.body).action, "preflight");
   assert.equal(new URL(c.calls.preview[0].url).hostname, "root-health-introducer-demo-fixture.vercel.app");
@@ -276,7 +276,7 @@ test("Preview prepare uncertainty is recorded and automatic retry does not dupli
   } });
   await assert.rejects(run(c), /could not confirm activation preparation/);
   assert.equal(c.onboarding.state, "activation_uncertain");
-  assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
+  assert.equal(c.onboarding.activation_expires_at, "2026-11-25T12:00:00.000Z");
   assert.equal(c.calls.mail.length, 0);
   const count = c.calls.preview.length;
   const second = await run(c);
@@ -308,7 +308,7 @@ test("the public acceptance handler invokes automatic handoff only after durable
   const handoffSource = await readFile(new URL("../lib/introducerActivationHandoff.server.js", import.meta.url), "utf8");
   assert.match(source, /export async function handleAcceptance\(/);
   assert.match(source, /db\.rpc\('accept_introducer_agreement'/);
-  assert.match(source, /if\(!pending\)\s*\{\s*try\s*\{\s*const activation=await activate\(/s);
+  assert.match(source, /if\(!pending\)\s*\{\s*(?:phase='activation_handoff';\s*)?try\s*\{\s*const activation=await activate\(/s);
   assert.match(source, /fulfilAcceptance\(\{db,agreement/);
   assert.match(source, /activationPending=!\['activation_sent','activated'\]\.includes\(activation\.state\)/);
   assert.match(handoffSource, /verifiedAcceptedAgreement\(agreementState, introducerId, timestamp\)/);

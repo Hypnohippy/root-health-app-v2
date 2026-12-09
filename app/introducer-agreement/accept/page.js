@@ -5,12 +5,19 @@ import { ACCEPTANCE_TEXT,AUTHORITY_TEXT } from '../../../lib/introducerAgreement
 
 export default function AcceptAgreement() {
   const token=useRef(''),started=useRef(false);
-  const [review,setReview]=useState(null),[pdf,setPdf]=useState(''),[done,setDone]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [review,setReview]=useState(null),[pdf,setPdf]=useState(''),[done,setDone]=useState(false),[completionMessage,setCompletionMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [fields,setFields]=useState({full_name:'',organisation:'',role:'',email:'',date:'',confirmed:false,authority:false});
   async function request(body) {
-    const response=await fetch('/api/introducer-agreement/accept',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...body,token:token.current}),cache:'no-store',referrerPolicy:'no-referrer'});
-    const result=await response.json();if(!response.ok)throw Error(result.error);return result;
+    const requestId=crypto.randomUUID();let response;
+    try {
+      response=await fetch('/api/introducer-agreement/accept',{method:'POST',headers:{'Content-Type':'application/json','X-Request-Id':requestId},
+        body:JSON.stringify({...body,token:token.current}),cache:'no-store',referrerPolicy:'no-referrer'});
+    } catch {
+      throw Error(`Unable to reach Root Health. Please retry. If this continues, quote reference ${requestId}.`);
+    }
+    let result;
+    try {result=await response.json();} catch {throw Error(`Agreement request failed. Quote reference ${response.headers.get('X-Request-Id') || requestId}.`);}
+    if(!response.ok)throw Error(result.error || `Agreement request failed. Quote reference ${result.requestId || requestId}.`);return result;
   }
   useEffect(()=>{
     if(started.current)return;started.current=true;
@@ -18,7 +25,8 @@ export default function AcceptAgreement() {
     window.history.replaceState(window.history.state,'',window.location.pathname);
     if(!token.current){setError('Please open the private invitation from your agreement email.');return;}
     request({action:'review'}).then(result=>{
-      setReview(result);setDone(result.accepted);
+      setReview(result);setDone(result.accepted===true);
+      if(result.accepted===true)setCompletionMessage('This agreement has already been recorded as accepted. Root Health is checking the remaining fulfilment steps.');
       setFields(f=>({...f,email:result.email,date:new Date().toLocaleDateString('en-CA')}));
       const bytes=Uint8Array.from(atob(result.pdf_base64),c=>c.charCodeAt(0));
       setPdf(URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})));
@@ -27,13 +35,24 @@ export default function AcceptAgreement() {
   useEffect(()=>()=>{if(pdf)URL.revokeObjectURL(pdf);},[pdf]);
   async function accept(event) {
     event.preventDefault();setBusy(true);setError('');
-    try {await request({action:'accept',review_hash:review.review_hash,evidence:fields});setDone(true);}
+    try {
+      const result=await request({action:'accept',review_hash:review.review_hash,evidence:fields});
+      if(result.accepted!==true || !result.accepted_at)throw Error(`Acceptance was not confirmed. Retry the same invitation or contact Root Health with reference ${result.requestId || 'unavailable'}.`);
+      setCompletionMessage(result.pending
+        ? 'Your acceptance is recorded. Agreement fulfilment is pending; Root Health will update you when it is complete.'
+        : result.activationState==='activated'
+          ? 'Your acceptance and agreement fulfilment are recorded. Your account is active.'
+          : result.activationState==='activation_sent'
+            ? 'Your acceptance and agreement fulfilment are recorded. The activation invitation has been issued to the verified email address.'
+            : 'Your acceptance and agreement fulfilment are recorded. Account activation is pending; Root Health will update you.');
+      setDone(true);
+    }
     catch(e){setError(e.message);}finally{setBusy(false);}
   }
   const input={display:'block',boxSizing:'border-box',width:'100%',padding:10,marginTop:5,border:'1px solid #b9c5cb',borderRadius:5,font:'inherit'};
   return <main style={{maxWidth:900,margin:'32px auto',padding:20,color:'#17212b',fontFamily:'Arial, sans-serif'}}>
     <h1 style={{fontSize:28}}>Root Health</h1><h2 style={{fontSize:22}}>Introducer Agreement</h2>
-    {done?<p role="status">Thank you. Your Root Health Introducer Agreement has been accepted. A copy will be emailed to you shortly.</p>:<>
+    {done?<p role="status">{completionMessage || 'Your Root Health Introducer Agreement has been recorded.'}</p>:<>
       {!review && !error && <p role="status">Loading your agreement...</p>}
       {review && <>
         <h3 style={{fontSize:18}}>Agreement and Commercial Terms — version {review.version}</h3>
@@ -44,8 +63,8 @@ export default function AcceptAgreement() {
             <label key={key}>{label}<input style={input} type={type} required={required} maxLength={key==='organisation'?300:200} readOnly={key==='email'} value={fields[key]} disabled={busy}
               onChange={e=>setFields({...fields,[key]:e.target.value})} /></label>)}
           <label><input type="checkbox" required checked={fields.confirmed} disabled={busy} onChange={e=>setFields({...fields,confirmed:e.target.checked})} /> {ACCEPTANCE_TEXT}</label>
-          {fields.organisation.trim() && <label><input type="checkbox" required checked={fields.authority} disabled={busy} onChange={e=>setFields({...fields,authority:e.target.checked})} /> {AUTHORITY_TEXT}</label>}
-          <button type="submit" disabled={busy || !fields.confirmed || (Boolean(fields.organisation.trim()) && !fields.authority)} style={{padding:12,borderRadius:5,font:'inherit'}}>{busy?'Recording acceptance...':'Accept Agreement'}</button>
+          <label><input type="checkbox" required checked={fields.authority} disabled={busy} onChange={e=>setFields({...fields,authority:e.target.checked})} /> {AUTHORITY_TEXT}</label>
+          <button type="submit" disabled={busy || !fields.confirmed || !fields.authority} style={{padding:12,borderRadius:5,font:'inherit'}}>{busy?'Recording acceptance...':'Accept Agreement'}</button>
         </form>
       </>}
     </>}

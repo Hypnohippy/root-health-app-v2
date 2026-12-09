@@ -34,7 +34,8 @@ const intro={id:'11111111-1111-4111-8111-111111111111',name:'Synthetic Partner W
 const retryMode=new URLSearchParams(location.search).has('retry');
 const scenario=new URLSearchParams(location.search).get('scenario') || 'valid';
 if(retryMode)intro.id='2fc71a5f-1e53-4928-8ab1-aa53b38639af';
-const publicState=scenario==='terms_error'?${JSON.stringify(invalidPublicState)}:${JSON.stringify(validPublicState)};
+const fetchedState=scenario==='terms_error'?${JSON.stringify(invalidPublicState)}:${JSON.stringify(validPublicState)};
+const publicState=retryMode?fetchedState:{...fetchedState,operations:[]};
 const pending=publicState.operations[0];
 document.body.style.width=new URLSearchParams(location.search).get('width')+'px';
 document.body.style.maxWidth='100%';
@@ -52,7 +53,7 @@ window.fetch=async(url,options)=>{
   }
   return {ok:true,json:async()=>({...publicState,agreements:row?[row]:[],operations:retryMode&&!row?[pending]:[],googleConfigured:scenario!=='unconfigured'})};
 };
-function require(name){if(name==='react')return React;if(name.includes('supabase'))return {supabase:{auth:{getSession:async()=>{
+function require(name){if(name==='react')return React;if(name==='./IntroducerDemoAccess')return ()=>null;if(name.includes('supabase'))return {supabase:{auth:{getSession:async()=>{
   sessionCalls++;
   if(sessionCalls===2 && scenario==='pending_session')return new Promise(()=>{});
   if(sessionCalls===2 && scenario==='missing_session')return {data:{session:null}};
@@ -114,11 +115,12 @@ test('public agreement form retains fragment in memory and accepts only after id
   const gate=await swc.transform(fs.readFileSync('components/AuthGate.js','utf8'),{filename:'AuthGate.js',jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'classic'}}},module:{type:'commonjs'}});
   const navigator=await swc.transform(fs.readFileSync('lib/rootNavigator.js','utf8'),{filename:'rootNavigator.js',jsc:{parser:{syntax:'ecmascript'}},module:{type:'commonjs'}});
   const page=`<!doctype html><html><body><div id="root"></div><pre id="result" hidden></pre><script>${scripts}</script><script>
-    const redirects=[];
+    const redirects=[];window.acceptanceFailure=new URLSearchParams(location.search).has('fail');
     const navigationModule={exports:{}};(()=>{const module=navigationModule,exports=module.exports;${navigator.code}})();
     const gateModule={exports:{}};(()=>{const module=gateModule,exports=module.exports;${gate.code}})();
     let writes=[];window.fetch=async(url,options)=>{const body=JSON.parse(options.body);writes.push({url,body});return {ok:true,json:async()=>body.action==='review'
-      ? {accepted:false,version:1,email:'jo@example.test',pdf_base64:btoa('%PDF-fixture'),review_hash:'review-hash'}:{accepted:true}};};
+      ? {accepted:false,version:1,email:'jo@example.test',pdf_base64:btoa('%PDF-fixture'),review_hash:'review-hash'}:
+      (window.acceptanceFailure?{accepted:false,requestId:'synthetic-request-id'}:{accepted:true,accepted_at:'2026-10-05T12:00:00.000Z',requestId:'synthetic-request-id'})};};
     function require(name){if(name==='react')return React;if(name==='next/navigation')return {usePathname:()=>'/introducer-agreement/accept',useRouter:()=>({replace:url=>redirects.push(url)})};
       if(name.includes('RootContext'))return {useRoot:()=>({identity:null,loading:false})};if(name.includes('rootNavigator'))return navigationModule.exports;
       if(name.includes('introducerAgreementConsent'))return ${JSON.stringify({ACCEPTANCE_TEXT,AUTHORITY_TEXT})};throw Error(name);}
@@ -132,20 +134,32 @@ test('public agreement form retains fragment in memory and accepts only after id
       const inputs=[...document.querySelectorAll('input')];
       const set=(element,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,value);element.dispatchEvent(new Event('input',{bubbles:true}));};
       set(inputs[0],'Jo Test');await wait();set(inputs[2],'Individual');await wait();set(inputs[4],'2026-10-05');await wait();
-      const disabled=document.querySelector('button').disabled;
-      document.querySelector('input[type=checkbox]').click();await wait();document.querySelector('button').click();await wait();
-      document.getElementById('result').textContent=JSON.stringify({initial,cleared,disabled,writes,redirects,done:document.body.textContent.includes('Your Root Health Introducer Agreement has been accepted.')});
+      const confirmations=[...document.querySelectorAll('input[type=checkbox]')];
+      const authorityVisible=confirmations.length===2 && document.body.textContent.includes(${JSON.stringify(AUTHORITY_TEXT)});
+      confirmations[0].click();await wait();const disabledUntilAuthority=document.querySelector('button').disabled;
+      confirmations[1].click();await wait();const enabledAfterBoth=!document.querySelector('button').disabled;
+      document.querySelector('button').click();await wait();
+      document.getElementById('result').textContent=JSON.stringify({initial,cleared,authorityVisible,disabledUntilAuthority,enabledAfterBoth,writes,redirects,
+        done:(document.querySelector('[role=status]')?.textContent || '').includes('recorded'),formVisible:!!document.querySelector('form'),fullName:document.querySelector('input')?.value,
+        alert:[...document.querySelectorAll('[role=alert]')].map(e=>e.textContent).join(' ')});
     }catch(error){document.getElementById('result').textContent=JSON.stringify({error:error.message});}})();
     </script></body></html>`;
   const file=path.join(folder,'acceptance.html');fs.writeFileSync(file,page);
-  const run=spawnSync(chrome,['--headless=new','--disable-gpu','--no-sandbox','--disable-extensions','--user-data-dir='+path.join(folder,'acceptance-profile'),
-    '--virtual-time-budget=3500','--dump-dom',pathToFileURL(file).href+'#synthetic-capability'],{encoding:'utf8',timeout:30000,maxBuffer:5000000});
-  assert.equal(run.status,0,run.stderr);
-  const raw=run.stdout.match(/<pre id="result" hidden="">([^<]+)<\/pre>/)?.[1];assert.ok(raw);
-  const result=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&amp;','&'));
-  assert.equal(result.error,undefined);assert.deepEqual(result.initial,['review']);assert.equal(result.cleared,true);assert.equal(result.disabled,true);assert.equal(result.done,true);
-  assert.deepEqual(result.redirects,[]);
-  assert.deepEqual(result.writes.map(w=>w.body.action),['review','accept']);
-  assert.ok(result.writes.every(w=>w.body.token==='synthetic-capability' && !w.url.includes('synthetic-capability')));
-  assert.equal(result.writes[1].body.evidence.confirmed,true);assert.equal(result.writes[1].body.evidence.full_name,'Jo Test');
+  for(const failure of [false,true]) {
+    const run=spawnSync(chrome,['--headless=new','--disable-gpu','--no-sandbox','--disable-extensions','--user-data-dir='+path.join(folder,'acceptance-profile-'+failure),
+      '--virtual-time-budget=3500','--dump-dom',pathToFileURL(file).href+(failure?'?fail=1':'')+'#synthetic-capability'],{encoding:'utf8',timeout:30000,maxBuffer:5000000});
+    assert.equal(run.status,0,run.stderr);
+    const raw=run.stdout.match(/<pre id="result" hidden="">([^<]+)<\/pre>/)?.[1];assert.ok(raw);
+    const result=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&amp;','&'));
+    assert.equal(result.error,undefined);assert.deepEqual(result.initial,['review']);assert.equal(result.cleared,true);
+  assert.equal(result.authorityVisible,true);assert.equal(result.disabledUntilAuthority,true);assert.equal(result.enabledAfterBoth,true);
+    assert.deepEqual(result.redirects,[]);assert.deepEqual(result.writes.map(w=>w.body.action),['review','accept']);
+    assert.ok(result.writes.every(w=>w.body.token==='synthetic-capability' && !w.url.includes('synthetic-capability')));
+    assert.equal(result.writes[1].body.evidence.confirmed,true);assert.equal(result.writes[1].body.evidence.full_name,'Jo Test');
+    assert.equal(result.writes[1].body.evidence.authority,true);
+    if(failure) {
+      assert.equal(result.done,false,JSON.stringify(result));assert.equal(result.formVisible,true,JSON.stringify(result));
+      assert.equal(result.fullName,'Jo Test',JSON.stringify(result));assert.match(result.alert,/synthetic-request-id/,JSON.stringify(result));
+    } else assert.equal(result.done,true,JSON.stringify(result));
+  }
 });

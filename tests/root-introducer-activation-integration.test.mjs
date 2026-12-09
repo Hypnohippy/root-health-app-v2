@@ -98,9 +98,12 @@ test("acceptance invokes activation only after archive fulfillment succeeds and 
   const base = {
     env: { VERCEL_ENV: "production", NEXT_PUBLIC_SITE_URL: "https://roothealth.app" },
     createDatabase: async () => ({ rpc: async () => ({ data: true, error: null }) }),
-    reviewInvitation: async () => ({ agreement: { introducer_id: ids.introducer, terms_snapshot: { contact_email: introducer.contact_email, contact_name: introducer.contact_name, introducer_name: introducer.name } }, review: {}, acceptance: null, tokenHash: "synthetic-hash" }),
-    buildEvidence: () => ({ full_name: introducer.contact_name, email: introducer.contact_email }),
-    recordAcceptance: async (_db, details) => { accepted.push(details); return { error: null }; },
+    reviewInvitation: async () => ({ agreement: { id: ids.agreement, introducer_id: ids.introducer, terms_snapshot: { contact_email: introducer.contact_email, contact_name: introducer.contact_name, introducer_name: introducer.name } }, review: {}, acceptance: null, tokenHash: "synthetic-hash" }),
+    buildEvidence: () => ({ full_name: introducer.contact_name, role: "Director", organisation: introducer.name,
+      email: introducer.contact_email, date: "2026-11-24", confirmed: true, authority: true,
+      authority_text: "I confirm that I am authorised to enter into this Agreement on behalf of the organisation named above.",
+      acceptance_text: "I confirm that I have read and understood this Root Health Introducer Agreement and the Commercial Terms above and agree to be bound by them." }),
+    recordAcceptance: async (_db, details) => { accepted.push(details); return { data: { id: ids.acceptance, agreement_id: ids.agreement, accepted_at: acceptedAt, evidence: details.evidence }, error: null }; },
     activate: async details => { activations.push(details); throw new Error("Preview unavailable"); },
   };
   const pending = await handleAcceptance(acceptanceRequest(), { ...base, fulfil: async () => ({ pending: true }) });
@@ -118,7 +121,6 @@ test("acceptance invokes activation only after archive fulfillment succeeds and 
   assert.equal(activations[0].action, "automatic_acceptance");
 });
 
-
 test("accepted authorised representative with frozen organisation matches Root onboarding verifier",()=>{
   const representative = structuredClone(agreementState);
   representative.agreements[0].acceptance.evidence = {
@@ -133,6 +135,56 @@ test("accepted authorised representative with frozen organisation matches Root o
     Object.assign(invalid.agreements[0].acceptance.evidence,override);
     assert.throws(()=>verifiedAcceptedAgreement(invalid,ids.introducer,now),/matching identity and terms/);
   }
+});
+
+test("acceptance failure returns a safe reference and never claims success without a durable row", async () => {
+  const secretInput="synthetic-secret-token-never-logged";const logs=[];const original=console.error;
+  const req=new Request("https://www.roothealth.app/api/introducer-agreement/accept",{method:"POST",
+    headers:{origin:"https://www.roothealth.app","content-type":"application/json"},
+    body:JSON.stringify({action:"accept",token:secretInput,review_hash:"synthetic-review",evidence:{}})});
+  console.error=(...args)=>logs.push(args);
+  try {
+    const response=await handleAcceptance(req,{
+      env:{VERCEL_ENV:"production",NEXT_PUBLIC_SITE_URL:"https://roothealth.app"},
+      createDatabase:async()=>({}),
+      reviewInvitation:async()=>({agreement:{id:ids.agreement,introducer_id:ids.introducer,terms_snapshot:{
+        contact_email:introducer.contact_email,contact_name:introducer.contact_name,introducer_name:introducer.organisation_name,
+      }},review:{},tokenHash:"synthetic-hash"}),
+      buildEvidence:()=>({full_name:introducer.contact_name,email:introducer.contact_email,confirmed:true,authority:true,
+        authority_text:"I confirm that I am authorised to enter into this Agreement on behalf of the organisation named above."}),
+      recordAcceptance:async()=>({data:null,error:null}),
+      fulfil:async()=>{throw Error("must not fulfil unrecorded acceptance");},
+    });
+    const body=await response.json();
+    assert.equal(response.status,503);assert.equal(body.accepted,undefined);assert.match(body.error,/retrying the same invitation is safe/i);
+    assert.match(body.requestId,/^[0-9a-f-]{36}$/i);assert.equal(response.headers.get("x-request-id"),body.requestId);
+    assert.doesNotMatch(JSON.stringify(body),/synthetic-secret-token|synthetic-review|contact@example/);
+    assert.doesNotMatch(JSON.stringify(logs),/synthetic-secret-token|synthetic-review|contact@example/);
+    assert.equal(logs[0][1].phase,"acceptance_record");assert.ok(logs[0][1].errorClass);
+  } finally {console.error=original;}
+});
+
+test("acceptance preserves the signer gate and rejects an authorised representative naming a different entity before recording", async () => {
+  let recordCalls=0;
+  const response=await handleAcceptance(new Request("https://www.roothealth.app/api/introducer-agreement/accept",{
+    method:"POST",headers:{origin:"https://www.roothealth.app","content-type":"application/json"},
+    body:JSON.stringify({action:"accept",token:"synthetic-token",review_hash:"synthetic-review",evidence:{}}),
+  }),{
+    env:{VERCEL_ENV:"production",NEXT_PUBLIC_SITE_URL:"https://roothealth.app"},
+    createDatabase:async()=>({}),
+    reviewInvitation:async()=>({agreement:{id:ids.agreement,introducer_id:ids.introducer,terms_snapshot:{
+      contact_email:"person@example.test",contact_name:"Named Contact",introducer_name:"Synthetic East Ltd",
+    }},review:{},tokenHash:"synthetic-hash"}),
+    buildEvidence:()=>({full_name:"Synthetic Owner",role:"Owner",organisation:"Synthetic Ease Ltd",
+      email:"person@example.test",date:"2026-12-09",confirmed:true,authority:true,
+      authority_text:"I confirm that I am authorised to enter into this Agreement on behalf of the organisation named above."}),
+    recordAcceptance:async()=>{recordCalls++;return {error:null};},
+  });
+  const body=await response.json();
+  assert.equal(response.status,409);
+  assert.match(body.error,/named contact or an authorised representative/i);
+  assert.match(body.error,/check the full name, organisation and authority/i);
+  assert.equal(recordCalls,0,"a signer mismatch must stop before durable acceptance");
 });
 
 test("acceptance API rejects the apex after canonical redirect without weakening origin validation", async () => {
