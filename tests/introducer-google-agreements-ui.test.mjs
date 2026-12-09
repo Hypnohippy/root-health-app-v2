@@ -29,7 +29,7 @@ const scripts=['react/umd/react.development.js','react-dom/umd/react-dom.develop
 const folder=fs.mkdtempSync(path.join(os.tmpdir(),'root-google-agreement-ui-'));
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const component=code.replaceAll('</script','<\/script');
-const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:20px;font:15px Arial;background:#f5f7f8;color:#1b2730}main{max-width:800px;margin:auto}button:disabled{opacity:.5;cursor:default}a{text-decoration:none;display:inline-block}*{box-sizing:border-box}summary{cursor:pointer}h1{font-size:22px}</style></head><body><main><h1>Introducer fixture</h1><div id="root"></div><pre id="result" hidden></pre></main><script>${scripts}</script><script>
+const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:20px;font:15px Arial;background:#f5f7f8;color:#1b2730}main{max-width:800px;margin:auto}button:disabled{opacity:.5;cursor:default}a{text-decoration:none;display:inline-block}*{box-sizing:border-box}summary{cursor:pointer}h1{font-size:22px}</style></head><body><main><h1>Introducer fixture</h1><div id="root"></div><pre id="result" hidden></pre></main><script>window.addEventListener('error',event=>{document.getElementById('result').textContent=JSON.stringify({scriptError:event.message});});</script><script>${scripts}</script><script>
 const intro={id:'11111111-1111-4111-8111-111111111111',name:'Synthetic Partner With A Long Organisation Name'};
 const retryMode=new URLSearchParams(location.search).has('retry');
 const scenario=new URLSearchParams(location.search).get('scenario') || 'valid';
@@ -52,7 +52,7 @@ window.fetch=async(url,options)=>{
   }
   return {ok:true,json:async()=>({...publicState,agreements:row?[row]:[],operations:retryMode&&!row?[pending]:[],googleConfigured:scenario!=='unconfigured'})};
 };
-function require(name){if(name==='react')return React;if(name.includes('supabase'))return {supabase:{auth:{getSession:async()=>{
+function require(name){if(name==='react')return React;if(name.includes('IntroducerDemoAccess'))return ()=>null;if(name.includes('supabase'))return {supabase:{auth:{getSession:async()=>{
   sessionCalls++;
   if(sessionCalls===2 && scenario==='pending_session')return new Promise(()=>{});
   if(sessionCalls===2 && scenario==='missing_session')return {data:{session:null}};
@@ -69,6 +69,7 @@ const click=label=>{const button=[...document.querySelectorAll('button')].find(b
   const disabledBefore=retryButton?.disabled;
   if(retryMode)retryButton.click();else click('Generate Agreement');
   await wait();const draft=document.body.textContent.includes('Agreement: Draft');
+  const privateDraft=document.body.textContent.includes('Private draft: only authorised Root administrators can access this document. Recipient access is granted only after you confirm Send Agreement.');
   if(retryMode){document.getElementById('result').textContent=JSON.stringify({draft,body:writes[0],count:writes.length,disabledBefore,
     disabledAfter:retryButton.disabled,sessionCalls,alerts:[...document.querySelectorAll('[role="alert"]')].map(e=>e.textContent)});return;}
   shouldConfirm=false;click('Send Agreement');await wait();const declined=writes.length===1;
@@ -77,14 +78,14 @@ const click=label=>{const button=[...document.querySelectorAll('button')].find(b
   row={...row,status:'accepted',accepted_at:'2026-10-05T12:00:00Z',pdf_document_url:'https://drive.google.com/file/d/fixture-pdf/view',acceptance:{accepted_at:'2026-10-05T12:00:00Z',archive_state:'archived',evidence:{full_name:'Jo Test',email:'test@example.test'},deliveries:{}}};
   click('Refresh');await wait();
   const accepted=document.body.textContent.includes('Agreement: Accepted');
-  document.getElementById('result').textContent=JSON.stringify({draft,sent,accepted,declined,actions:writes.map(w=>w.action),confirmed:writes.filter(w=>w.action!=='generate').every(w=>w.confirmed),pdf:!![...document.querySelectorAll('a')].find(a=>a.textContent==='Open PDF'),overflow:document.documentElement.scrollWidth>innerWidth,confirmations:confirmations.length});
+  document.getElementById('result').textContent=JSON.stringify({draft,privateDraft,sent,accepted,declined,actions:writes.map(w=>w.action),confirmed:writes.filter(w=>w.action!=='generate').every(w=>w.confirmed),pdf:!![...document.querySelectorAll('a')].find(a=>a.textContent==='Open PDF'),overflow:document.documentElement.scrollWidth>innerWidth,confirmations});
 }catch(error){document.getElementById('result').textContent=JSON.stringify({error:error.message});}})();
 </script></body></html>`;
 fs.writeFileSync(path.join(folder,'index.html'),html);
 for(const [width,retry,scenario='valid'] of [[390,false],[1280,false],[1280,true],[1280,true,'terms_error'],[1280,true,'unconfigured'],[1280,true,'missing_session'],[1280,true,'pending_session']]) test(retry?'retry public-state UI path: '+scenario:`agreement UI actions and readable layout at ${width}px`,{skip:!fs.existsSync(chrome)},()=>{
   const run=spawnSync(chrome,['--headless=new','--disable-gpu','--no-sandbox','--disable-extensions',`--user-data-dir=${path.join(folder,'profile-'+width+'-'+retry+'-'+scenario)}`,`--window-size=${width},1100`,'--virtual-time-budget=2500','--dump-dom',`--screenshot=${path.join(folder,width+'-'+retry+'-'+scenario+'.png')}`,pathToFileURL(path.join(folder,'index.html')).href+'?width='+width+(retry?'&retry=1':'')+'&scenario='+scenario],{encoding:'utf8',timeout:30000,maxBuffer:5000000});
   assert.equal(run.status,0,run.stderr);
-  const raw=run.stdout.match(/<pre id="result" hidden="">([^<]+)<\/pre>/)?.[1];assert.ok(raw,'fixture completed');
+  const raw=run.stdout.match(/<pre id="result"[^>]*>([^<]+)<\/pre>/)?.[1];assert.ok(raw,'fixture completed: '+run.stdout.slice(Math.max(0,run.stdout.indexOf('<pre id="result"')),Math.max(0,run.stdout.indexOf('<pre id="result"'))+400));
   const result=JSON.parse(raw.replaceAll('&quot;','"').replaceAll('&amp;','&'));
   if(retry){
     if(scenario!=='valid'){
@@ -102,8 +103,9 @@ for(const [width,retry,scenario='valid'] of [[390,false],[1280,false],[1280,true
     assert.deepEqual(result.body,{requestId:'c1e4fb5c-4b17-410d-9a6e-9f0ca24c4758',action:'generate',introducerId:'2fc71a5f-1e53-4928-8ab1-aa53b38639af',agreementId:'33333333-3333-4333-8333-333333333333',confirmed:true,specialTerms:'None'});
     return;
   }
-  assert.equal(result.error,undefined);assert.equal(result.draft,true);assert.equal(result.sent,true);assert.equal(result.accepted,true);
+  assert.equal(result.error,undefined);assert.equal(result.draft,true);assert.equal(result.privateDraft,true);assert.equal(result.sent,true);assert.equal(result.accepted,true);
   assert.equal(result.declined,true);assert.equal(result.confirmed,true);assert.equal(result.pdf,true);assert.equal(result.overflow,false);
+  assert.equal(result.confirmations.length,2);assert.ok(result.confirmations.every(text=>text.includes('recipient receives document access only after this explicit confirmation.')));
   assert.deepEqual(result.actions,['generate','send']);
   console.log('Agreement UI screenshot: '+path.join(folder,width+'-'+retry+'-'+scenario+'.png'));
 });

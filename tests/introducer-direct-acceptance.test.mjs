@@ -53,7 +53,7 @@ test('history loads direct-acceptance schema separately and preserves ordered pu
     const client=historyClient(f.db),state=await loadAgreementState(client,intro);
     assert.deepEqual(state.agreements.map(a=>a.id),[newer,f.agreement]);
     assert.equal(state.agreements[0].acceptance,null);
-    const expected=(await f.db.query('select id,accepted_at,evidence,archive_state,deliveries from introducer_agreement_acceptances where agreement_id=$1',[f.agreement])).rows[0];
+    const expected=(await f.db.query('select id,accepted_at,evidence,archive_state,deliveries,terms_snapshot,terms_hash from introducer_agreement_acceptances where agreement_id=$1',[f.agreement])).rows[0];
     assert.deepEqual(state.agreements[1].acceptance,expected);
     assert.deepEqual(client.calls.find(c=>c.table==='introducer_agreement_acceptances').in,['agreement_id',[newer,f.agreement]]);
     const empty=historyClient(f.db,{empty:true});
