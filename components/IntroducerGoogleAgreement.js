@@ -59,7 +59,7 @@ export default function IntroducerGoogleAgreement({introducer}) {
   const unavailable=busy || !data?.googleConfigured || Boolean(data?.configurationError);
   const retryBody=pending?{requestId:pending.id,action:pending.action,introducerId:introducer.id,agreementId:pending.agreement_id,confirmed:true,specialTerms:special}:failedRequest;
   return <section aria-label={`Agreement for ${introducer.name}`} style={{borderTop:'1px solid #dce3e7',marginTop:18,paddingTop:16,minWidth:0}}>
-    <h3 style={{fontSize:16,margin:'0 0 10px'}}>Agreement: {data?(latest?.acceptance?.archive_state==='pending'?'Accepted - PDF pending':label(latest?.status)):'Loading'}</h3>
+    <h3 style={{fontSize:16,margin:'0 0 10px'}}>Agreement: {data?(latest?.acceptance?.archive_state==='pending'?'Acceptance recorded — fulfilment pending':latest?.status==='sent'?'Awaiting customer acceptance':label(latest?.status)):'Loading'}</h3>
     {latest?.acceptance && <><p>Customer accepted: {date(latest.acceptance.accepted_at)} by {latest.acceptance.evidence.full_name} ({latest.acceptance.evidence.email})</p>
       <p>Customer email: {latest.acceptance.deliveries.customer?.state || 'pending'} | Root email: {latest.acceptance.deliveries.root?.state || 'pending'}</p>
       {(latest.acceptance.deliveries.customer?.state==='unconfirmed' || latest.acceptance.deliveries.root?.state==='unconfirmed') &&
@@ -94,7 +94,7 @@ export default function IntroducerGoogleAgreement({introducer}) {
           <dt style={{fontWeight:600}}>{key.replaceAll('_',' ')}</dt><dd style={{marginLeft:0}}>{String(value) || 'Not specified'}</dd></div>)}</dl></details>}
       {data.agreements.length>0 && <details style={{marginTop:12}}><summary>Agreement history ({data.agreements.length})</summary>
         <ul style={{paddingLeft:20}}>{data.agreements.map(a=><li key={a.id} style={{marginTop:10,overflowWrap:'anywhere'}}>
-          <a href={a.document_url} target="_blank" rel="noopener noreferrer">Version {a.version}</a> - {a.acceptance?.archive_state==='pending'?'Accepted - PDF pending':label(a.status)}
+          <a href={a.document_url} target="_blank" rel="noopener noreferrer">Version {a.version}</a> - {a.acceptance?.archive_state==='pending'?'Acceptance recorded — fulfilment pending':a.status==='sent'&&!a.acceptance?'Awaiting customer acceptance':label(a.status)}
           <div>Generated: {date(a.generated_at)}{a.sent_at?` | Sent: ${date(a.sent_at)}`:''}{a.acceptance?.accepted_at || a.accepted_at?` | Accepted: ${date(a.acceptance?.accepted_at || a.accepted_at)}`:''}</div>
           {a.pdf_document_url && <a href={a.pdf_document_url} target="_blank" rel="noopener noreferrer">Accepted PDF</a>}
         </li>)}</ul></details>}
