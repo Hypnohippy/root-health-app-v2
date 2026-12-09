@@ -26,6 +26,18 @@ test("internal onboarding API accepts the exact protected branch alias", () => {
   assert.equal(introducerInternalRequestHostAllowed(request, env), true);
 });
 
+test("receiver accepts the pinned alias without sender handoff mode or canonical request URL origin", () => {
+  const receiverEnv = { ...env };
+  delete receiverEnv.ROOT_INTRODUCER_HANDOFF_MODE;
+  const request = new Request("https://deployment-canonical.vercel.app/api/internal/introducer-onboarding", {
+    method: "POST",
+    headers: { host: new URL(internalOrigin).host },
+  });
+
+  assert.equal(introducerInternalRequestHostAllowed(request, receiverEnv), true);
+  assert.throws(() => introducerInternalTargetOrigin(receiverEnv), /handoff mode is not explicitly configured/);
+});
+
 test("internal onboarding API rejects the public customer host and every unapproved host", () => {
   for (const origin of [
     "https://introducers.roothealth.app",
@@ -55,10 +67,42 @@ test("the target setting rejects other deployment URLs even when they are explic
   }));
 });
 
+test("receiver rejects incorrect project or database pins and an unapproved allowlist", () => {
+  const request = new Request(`${internalOrigin}/api/internal/introducer-onboarding`, {
+    method: "POST",
+    headers: { host: new URL(internalOrigin).host },
+  });
+  assert.equal(introducerInternalRequestHostAllowed(request, {
+    ...env,
+    ROOT_INTRODUCER_VERCEL_PROJECT_ID: "prj_unapproved",
+  }), false);
+  assert.equal(introducerInternalRequestHostAllowed(request, {
+    ...env,
+    ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "unapproved-project-ref",
+  }), false);
+  assert.equal(introducerInternalRequestHostAllowed(request, {
+    ...env,
+    ROOT_INTRODUCER_PREVIEW_ALLOWED_ORIGINS: "https://introducers.roothealth.app",
+  }), false);
+});
+
 test("the route rejects unapproved hosts before reading request content", async () => {
   const route = await readFile(new URL("../app/api/internal/introducer-onboarding/route.js", import.meta.url), "utf8");
   const guard = route.indexOf("introducerInternalRequestHostAllowed(request,process.env)");
   const bodyRead = route.indexOf("await request.text()");
+  const bearerCheck = route.indexOf('const bearer=request.headers.get("authorization")');
+  const assertionCheck = route.indexOf("verifyOnboardingAssertion(bearer,secret)");
+  const databaseClient = route.indexOf("db=clients()");
   assert.notEqual(guard, -1);
   assert.ok(bodyRead > guard, "host guard must run before parsing an assertion or touching Supabase");
+  assert.ok(bearerCheck > bodyRead && assertionCheck > bearerCheck && databaseClient > assertionCheck,
+    "signed authorization must still be verified before creating an isolated database client");
+
+  const helpers = await readFile(new URL("../lib/professionalIntroducerOnboarding.server.js", import.meta.url), "utf8");
+  const receiverStart = helpers.indexOf("export function introducerInternalRequestHostAllowed");
+  const receiverEnd = helpers.indexOf("/** Select only the recipient-facing activation URL", receiverStart);
+  const receiverHelper = helpers.slice(receiverStart, receiverEnd);
+  assert.doesNotMatch(receiverHelper, /introducerInternalTargetOrigin|ROOT_INTRODUCER_HANDOFF_MODE/);
+  assert.match(helpers, /if \(!\[.?preview.?\s*,\s*.?customer.?\].*ROOT_INTRODUCER_HANDOFF_MODE/);
 });
+
