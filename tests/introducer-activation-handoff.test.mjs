@@ -111,6 +111,7 @@ test("only the verified protected Introducer branch alias is accepted", () => {
     "https://root-health-introduc-git-032179-david-princes-projects-d7530e40.vercel.app",
     "https://introducers.roothealth.app",
     "http://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app",
+    " https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app ",
   ]) {
     assert.throws(
       () => previewInternalUrl(rootEnv({
