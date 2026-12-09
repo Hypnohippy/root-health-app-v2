@@ -24,7 +24,15 @@ export async function GET(request) {
   if (!token) return reply({ connected: false, reason: "Vercel OIDC token unavailable." }, 503);
   let target;
   try { target = previewInternalUrl(process.env); }
-  catch { return reply({ connected: false, reason: "Protected Preview address is not configured." }, 503); }
+  catch (error) {
+    const missing = error?.message === "Dedicated introducer Preview URL is not configured.";
+    return reply({
+      connected: false,
+      reason: missing
+        ? "Protected Preview address is not configured."
+        : "Protected Preview address is configured but failed validation.",
+    }, 503);
+  }
 
   // The target has only POST, so a 405 proves the request reached Next.js
   // through Vercel Deployment Protection; a 302 is Vercel Authentication, not success.

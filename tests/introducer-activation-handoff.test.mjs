@@ -12,7 +12,7 @@ const ids = {
   onboarding: "44444444-4444-4444-8444-444444444444",
 };
 const sharedSecret = "synthetic-onboarding-secret-for-unit-tests-only-32-bytes";
-const previewOrigin = "https://root-health-introducer-demo-fixture.vercel.app";
+const previewOrigin = "https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app";
 const customerOrigin = "https://partners.roothealth.example";
 const activationLinkFor = origin => `https://${INTRODUCER_PREVIEW_SUPABASE_REF}.supabase.co/auth/v1/verify?token=synthetic-token&type=invite&redirect_to=${encodeURIComponent(`${origin}/reset-password?next=%2Fintroducer`)}`;
 const activationLink = activationLinkFor(previewOrigin);
@@ -97,6 +97,34 @@ test("Root always targets the protected Preview API while activation origin foll
   assert.equal(introducerActivationOrigin(rootEnv()),previewOrigin);
   assert.equal(introducerActivationOrigin(customerMode),customerOrigin);
   assert.throws(()=>previewInternalUrl(rootEnv({ROOT_INTRODUCER_HANDOFF_MODE:"unknown"})));
+});
+
+
+test("only the verified protected Introducer branch alias is accepted", () => {
+  assert.equal(
+    previewInternalUrl(rootEnv()),
+    `${previewOrigin}/api/internal/introducer-onboarding`
+  );
+
+  for (const rejectedOrigin of [
+    "https://root-health-introducer-demo-attacker.vercel.app",
+    "https://root-health-introduc-git-032179-david-princes-projects-d7530e40.vercel.app",
+    "https://introducers.roothealth.app",
+    "http://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app",
+  ]) {
+    assert.throws(
+      () => previewInternalUrl(rootEnv({
+        ROOT_AUTH_PREVIEW_URL: rejectedOrigin,
+        ROOT_INTRODUCER_PREVIEW_ALLOWED_ORIGINS: rejectedOrigin,
+      })),
+      /Configured introducer Preview target failed validation/
+    );
+  }
+
+  assert.throws(
+    () => previewInternalUrl(rootEnv({ ROOT_AUTH_PREVIEW_URL: "" })),
+    /Dedicated introducer Preview URL is not configured/
+  );
 });
 
 function mockRootDb(initialRow = null) {
