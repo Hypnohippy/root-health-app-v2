@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { agreementTerms, termsHash } from "../lib/introducerGoogleAgreementTerms.js";
 import { previewInternalUrl, sendIntroducerActivation } from "../lib/introducerActivationHandoff.server.js";
-import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerActivationOrigin } from "../lib/professionalIntroducerOnboarding.server.js";
+import { INTRODUCER_PREVIEW_INTERNAL_HOST, INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerActivationOrigin } from "../lib/professionalIntroducerOnboarding.server.js";
 
 const ids = {
   introducer: "11111111-1111-4111-8111-111111111111",
@@ -12,7 +12,7 @@ const ids = {
   onboarding: "44444444-4444-4444-8444-444444444444",
 };
 const sharedSecret = "synthetic-onboarding-secret-for-unit-tests-only-32-bytes";
-const previewOrigin = "https://root-health-introducer-demo-fixture.vercel.app";
+const previewOrigin = `https://${INTRODUCER_PREVIEW_INTERNAL_HOST}`;
 const customerOrigin = "https://partners.roothealth.example";
 const activationLinkFor = origin => `https://${INTRODUCER_PREVIEW_SUPABASE_REF}.supabase.co/auth/v1/verify?token=synthetic-token&type=invite&redirect_to=${encodeURIComponent(`${origin}/reset-password?next=%2Fintroducer`)}`;
 const activationLink = activationLinkFor(previewOrigin);
@@ -196,7 +196,7 @@ test("verified archived acceptance prepares one Preview identity and sends one a
   assert.equal(c.onboarding.recipient_email, introducer.contact_email);
   assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
   assert.equal(c.calls.preview.length, 2);
-  assert.equal(new URL(c.calls.preview[0].url).hostname, "root-health-introducer-demo-fixture.vercel.app");
+  assert.equal(new URL(c.calls.preview[0].url).hostname, INTRODUCER_PREVIEW_INTERNAL_HOST);
   assert.equal(c.calls.preview.some(call => call.url.includes("witkwlgldxjwwxmpcyva")), false);
   assert.equal(c.calls.mail.length, 1);
   assert.equal(c.calls.mail[0].recipient, introducer.contact_email);

@@ -22,7 +22,7 @@ const introducerEnv = {
   NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co",
   ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "waluyphoafylzcjuskcl",
   ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva",
-  ROOT_AUTH_PREVIEW_URL: "https://root-health-introducer-demo-preview.vercel.app",
+  ROOT_AUTH_PREVIEW_URL: "https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app",
 };
 const productionEnv = {
   VERCEL_ENV: "production",

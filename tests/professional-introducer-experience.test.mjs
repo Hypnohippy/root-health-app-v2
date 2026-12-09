@@ -46,7 +46,7 @@ function authFixture({ grant = { id: "grant-1", user_id: "user-1", consultant_la
 const request = (authorization = "Bearer valid-session") => new Request("https://preview.example/introducer", { headers: { authorization } });
 
 test("demo requires verified dedicated Vercel and isolated Supabase identities", () => {
-  const preview = { ROOT_DEPLOYMENT_MODE: "introducer", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/professional-introducer-demo", VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut", ROOT_INTRODUCER_VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut", ROOT_AUTH_PREVIEW_URL: "https://root-health-introducer-demo-preview.vercel.app", PROFESSIONAL_INTRODUCER_DEMO_ENABLED: "true", ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "waluyphoafylzcjuskcl", ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva", NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co" };
+  const preview = { ROOT_DEPLOYMENT_MODE: "introducer", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "codex/professional-introducer-demo", VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut", ROOT_INTRODUCER_VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut", ROOT_AUTH_PREVIEW_URL: "https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app", PROFESSIONAL_INTRODUCER_DEMO_ENABLED: "true", ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "waluyphoafylzcjuskcl", ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva", NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co" };
   assert.equal(professionalDemoEnabled(preview), true);
   assert.equal(professionalDemoEnabled({ ...preview, VERCEL_ENV: "production" }), true);
   assert.equal(professionalDemoEnabled({ ...preview, ROOT_DEPLOYMENT_MODE: "production" }), false);

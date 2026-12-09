@@ -19,7 +19,7 @@ const demoEnv = {
   VERCEL_GIT_COMMIT_REF: "codex/professional-introducer-demo",
   VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut",
   ROOT_INTRODUCER_VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut",
-  ROOT_AUTH_PREVIEW_URL: "https://root-health-introducer-demo-preview.vercel.app",
+  ROOT_AUTH_PREVIEW_URL: "https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app",
   NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co",
   ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "waluyphoafylzcjuskcl",
   ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva",

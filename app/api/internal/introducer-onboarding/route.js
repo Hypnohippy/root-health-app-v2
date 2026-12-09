@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isIntroducerDeployment } from "../../../../lib/introducerRestrictedActions.server.js";
 import { getSupabaseServerKeyIfConfigured } from "../../../../lib/supabaseServerKey.server.js";
 import { createSupabaseKeyCompatibleClient } from "../../../../lib/supabaseKeyCompatibleClient.js";
-import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerCustomerOrigin, openActivationLink, parseExactHttpsOrigins, replacementDisposition, sealActivationLink, validatePreviewActivationLink, validatePreviewDeployment, verifyOnboardingAssertion } from "../../../../lib/professionalIntroducerOnboarding.server.js";
+import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerCustomerOrigin, introducerInternalRequestHostAllowed, openActivationLink, parseExactHttpsOrigins, replacementDisposition, sealActivationLink, validatePreviewActivationLink, validatePreviewDeployment, verifyOnboardingAssertion } from "../../../../lib/professionalIntroducerOnboarding.server.js";
 
 export const runtime="nodejs";
 const reply=(body,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -22,6 +22,7 @@ async function event(db,onboardingId,eventType,actorUserId=null) {
 }
 
 export async function POST(request) {
+  if(!introducerInternalRequestHostAllowed(request,process.env)) return reply({error:"Not found."},404);
   const raw=await request.text();
   if(raw.length>20000) return reply({error:"Request too large."},413);
   let body; try { body=JSON.parse(raw); } catch { body={}; }
