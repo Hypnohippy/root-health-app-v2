@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { rootAgreementAccess, loadAgreementState, queryResult } from "../../../../../lib/introducerGoogleAgreementServer.js";
 import { commercialOnboardingBridgeReady, demoAccessSummary, verifiedAcceptedAgreement } from "../../../../../lib/professionalIntroducerOnboarding.server.js";
 import { revokeIntroducerPreviewAccess } from "../../../../../lib/introducerPreviewBridge.server.js";
-import { ActivationHandoffError, loadOnboarding, previewInternalUrl, sendIntroducerActivation } from "../../../../../lib/introducerActivationHandoff.server.js";
+import { ActivationHandoffError, diagnoseIntroducerActivationPreflight, loadOnboarding, previewInternalUrl, sendIntroducerActivation } from "../../../../../lib/introducerActivationHandoff.server.js";
 import { handleRootIntroducerOnboardingCallback } from "../../../../../lib/rootIntroducerOnboardingCallback.server.js";
 
 export const runtime = "nodejs";
@@ -38,8 +38,12 @@ export async function POST(request) {
   let body;
   try { const raw=await request.text(); if(raw.length>5000) return reply({error:"Request too large."},413); body=JSON.parse(raw); } catch { return reply({error:"Invalid request."},400); }
   const {introducerId,action}=body || {};
-  if(!uuid(introducerId) || !["send_invitation","replace_invitation","revoke"].includes(action)) return reply({error:"Invalid onboarding operation."},400);
+  if(!uuid(introducerId) || !["send_invitation","replace_invitation","revoke","diagnose_preflight"].includes(action)) return reply({error:"Invalid onboarding operation."},400);
   try {
+    if(action==="diagnose_preflight") {
+      const diagnostic=await diagnoseIntroducerActivationPreflight({db:access.db,introducerId,request});
+      return reply({success:true,diagnostic});
+    }
     if(action==="send_invitation" || action==="replace_invitation") {
       const result=await sendIntroducerActivation({db:access.db,introducerId,request,actorId:access.user.id,action,requestId:body.requestId});
       return reply({success:true,state:result.state,message:action==="replace_invitation"?"A replacement activation invitation was sent.":"A secure activation invitation was sent to the agreement's verified recipient."});
@@ -50,7 +54,7 @@ export async function POST(request) {
       return reply({error:"There is no active introducer access to revoke."},409);
     return reply({success:true,state:revocation.state});
   } catch(error) {
-    if(error instanceof ActivationHandoffError) return reply({error:error.message},error.status);
+    if(error instanceof ActivationHandoffError) return reply({error:error.message,...(error.diagnostic?{diagnostic:error.diagnostic}:{})},error.status);
     return reply({error:error?.message?.includes("agreement acceptance")?error.message:"Onboarding action could not be completed. Refresh the status before retrying."},409);
   }
 }
@@ -60,3 +64,4 @@ export async function POST(request) {
 export async function PUT(request) {
   return handleRootIntroducerOnboardingCallback(request,{verifyAccepted:verifiedAcceptedAgreement});
 }
+

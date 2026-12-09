@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { agreementTerms, termsHash } from "../lib/introducerGoogleAgreementTerms.js";
-import { previewInternalUrl, sendIntroducerActivation } from "../lib/introducerActivationHandoff.server.js";
+import { diagnoseIntroducerActivationPreflight, previewInternalUrl, sendIntroducerActivation } from "../lib/introducerActivationHandoff.server.js";
 import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerActivationOrigin } from "../lib/professionalIntroducerOnboarding.server.js";
 
 const ids = {
@@ -289,6 +289,126 @@ test("existing invited email is rejected by signed preflight with no Root onboar
   assert.equal(c.calls.mail.length,0);
 });
 
+test("read-only preflight diagnostic classifies Vercel protection without exposing response data or mutating state", async () => {
+  const store=mockRootDb();
+  const logs=[];
+  let outbound=0;
+  const diagnostic=await diagnoseIntroducerActivationPreflight({
+    db:store.db,
+    introducerId:ids.introducer,
+    request:request(),
+    env:rootEnv(),
+    readAgreementState:async()=>agreementState(),
+    now:()=>new Date("2026-12-09T17:38:44.000Z"),
+    diagnosticLogger:entry=>logs.push(entry),
+    fetcher:async(_url,options)=>{
+      outbound+=1;
+      assert.equal(options.redirect,"manual");
+      assert.equal(JSON.parse(options.body).action,"preflight");
+      return new Response("private response body must not be copied",{
+        status:302,
+        headers:{location:"https://vercel.com/sso?token=must-not-be-logged","x-vercel-id":"iad1::safe-request-123"},
+      });
+    },
+  });
+  assert.deepEqual(diagnostic,{
+    stage:"preflight",
+    category:"vercel_protection_rejection",
+    httpStatus:302,
+    correlationId:diagnostic.correlationId,
+    vercelRequestId:"iad1::safe-request-123",
+  });
+  assert.match(diagnostic.correlationId,/^[0-9a-f-]{36}$/i);
+  assert.equal(outbound,1);
+  assert.equal(store.onboarding,null);
+  assert.equal(store.events.length,0);
+  assert.equal(logs.length,1);
+  assert.doesNotMatch(logs[0],/token=must-not-be-logged|private response|synthetic-introducer@example\.test|Authorization|assertion/i);
+});
+
+test("read-only preflight diagnostic distinguishes signed assertion, identity, application, and transport failures", async () => {
+  const cases=[
+    {response:Response.json({error:"Invalid or expired Root onboarding assertion."},{status:401}),category:"signed_assertion_validation_failure",status:401},
+    {response:Response.json({error:"Signed activation destination does not match the isolated Introducer project."},{status:403}),category:"identity_validation_failure",status:403},
+    {response:Response.json({error:"Preview identities could not be verified."},{status:503}),category:"preview_application_rejection",status:503},
+    {response:new Response("unclassified upstream failure",{status:502,headers:{"content-type":"text/plain"}}),category:"other_http_failure",status:502},
+  ];
+  for(const item of cases){
+    const store=mockRootDb();
+    const diagnostic=await diagnoseIntroducerActivationPreflight({
+      db:store.db,introducerId:ids.introducer,request:request(),env:rootEnv(),
+      readAgreementState:async()=>agreementState(),diagnosticLogger:()=>{},
+      fetcher:async()=>item.response,
+    });
+    assert.equal(diagnostic.category,item.category);
+    assert.equal(diagnostic.httpStatus,item.status);
+    assert.equal(store.onboarding,null);
+    assert.equal(store.events.length,0);
+  }
+
+  const store=mockRootDb();
+  const diagnostic=await diagnoseIntroducerActivationPreflight({
+    db:store.db,introducerId:ids.introducer,request:request(),env:rootEnv(),
+    readAgreementState:async()=>agreementState(),diagnosticLogger:()=>{},
+    fetcher:async()=>{const error=new TypeError("sensitive fetch message must not be logged");error.code="ECONNRESET";throw error;},
+  });
+  assert.equal(diagnostic.category,"transport_failure");
+  assert.equal(diagnostic.errorClass,"TypeError");
+  assert.equal(diagnostic.transportCode,"ECONNRESET");
+  assert.equal(diagnostic.httpStatus,null);
+  assert.equal(store.onboarding,null);
+  assert.equal(store.events.length,0);
+});
+
+test("activation stops on a failed preflight and returns only sanitized failure details", async () => {
+  const c=collaborators();
+  c.fetcher=async(_url,options)=>{
+    c.calls.preview.push({url:_url,options});
+    assert.equal(JSON.parse(options.body).action,"preflight");
+    return Response.json({error:"private response text must not be surfaced",token:"secret"},{status:403,headers:{"x-vercel-id":"cle1::safe-ref-7"}});
+  };
+  await assert.rejects(run(c),error=>{
+    assert.match(error.message,/did not confirm the requested action/);
+    assert.equal(error.diagnostic.stage,"preflight");
+    assert.equal(error.diagnostic.category,"preview_application_rejection");
+    assert.equal(error.diagnostic.httpStatus,403);
+    assert.equal(error.diagnostic.vercelRequestId,"cle1::safe-ref-7");
+    assert.doesNotMatch(JSON.stringify(error.diagnostic),/private response|secret|token/i);
+    return true;
+  });
+  assert.equal(c.onboarding,null);
+  assert.equal(c.events.length,0);
+  assert.equal(c.calls.preview.length,1);
+  assert.equal(c.calls.mail.length,0);
+});
+
+test("read-only preflight diagnostic does not call the Preview without trusted OIDC", async()=>{
+  const store=mockRootDb();
+  let calls=0;
+  const diagnostic=await diagnoseIntroducerActivationPreflight({
+    db:store.db,introducerId:ids.introducer,request:request({oidc:null}),env:rootEnv(),
+    readAgreementState:async()=>agreementState(),fetcher:async()=>{calls+=1;throw new Error("must not be called");},
+  });
+  assert.equal(diagnostic.category,"trusted_oidc_unavailable");
+  assert.equal(diagnostic.httpStatus,null);
+  assert.equal(calls,0);
+  assert.equal(store.onboarding,null);
+  assert.equal(store.events.length,0);
+});
+
+test("admin preflight diagnostic is separately authorized and stops before activation actions",async()=>{
+  const route=await readFile(new URL("../app/api/admin/introducers/onboarding/route.js",import.meta.url),"utf8");
+  assert.match(route,/await rootAgreementAccess\(request\)/);
+  assert.match(route,/action==="diagnose_preflight"\)[\s\S]*?diagnoseIntroducerActivationPreflight/);
+  assert.match(route,/\["send_invitation","replace_invitation","revoke","diagnose_preflight"\]/);
+  assert.match(route,/error\.diagnostic\?\{diagnostic:error\.diagnostic\}/);
+  assert.match(route,/success:true,diagnostic\}/);
+  const component=await readFile(new URL("../components/IntroducerDemoAccess.js",import.meta.url),"utf8");
+  assert.match(component,/Run non-mutating preflight check/);
+  assert.match(component,/action: "diagnose_preflight"/);
+  assert.match(component,/diagnostic\.httpStatus/);
+});
+
 test("missing trusted OIDC fails before onboarding state or outbound requests", async () => {
   const c = collaborators();
   await assert.rejects(run(c, request({ oidc: null })), /trusted OIDC/);
@@ -367,3 +487,4 @@ test("expired uncertain invitation can use the existing explicit replacement pat
   assert.equal(stillLive.calls.preview.length, 0);
   assert.equal(stillLive.calls.mail.length, 0);
 });
+
