@@ -226,7 +226,7 @@ test("verified archived acceptance prepares one Preview identity and sends one a
   assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
   assert.equal(c.calls.preview.length, 3);
   assert.equal(JSON.parse(c.calls.preview[0].options.body).action, "preflight");
-  assert.equal(new URL(c.calls.preview[0].url).hostname, "root-health-introducer-demo-fixture.vercel.app");
+  assert.equal(new URL(c.calls.preview[0].url).hostname, new URL(previewOrigin).hostname);
   assert.equal(c.calls.preview.some(call => call.url.includes("witkwlgldxjwwxmpcyva")), false);
   assert.equal(c.calls.mail.length, 1);
   assert.equal(c.calls.mail[0].recipient, introducer.contact_email);
