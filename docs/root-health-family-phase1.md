@@ -12,7 +12,7 @@ Phase 1 adds a separate authenticated `/family` route area to the existing Profe
 - `/family/agreement-account`
 - `/family/professional-learning`
 
-The current `/choose-experience` page provides the entry link for an existing verified Introducer session. Existing demonstration routes remain unchanged.
+The current `/choose-experience` page offers the Hub link only after the account is marked as an Introducer and a no-store request to `/api/family/session` confirms the Hub flag and the same authorized session. A disabled flag, missing session, or failed authorization leaves the link hidden. Existing demonstration routes remain unchanged.
 
 ## Server authorization and feature gate
 

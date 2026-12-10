@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getRootIdentity, setActiveExperience } from "../../lib/rootIdentity";
+import { supabase } from "../../lib/supabase";
+import { isFamilyHubEntryAuthorized } from "../../lib/familyHubEntry.js";
 
 export default function ChooseExperiencePage() {
   const [identity, setIdentity] = useState(null);
   const [checking, setChecking] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [familyHubAvailable, setFamilyHubAvailable] = useState(false);
 
   useEffect(() => {
     let active = true;
     getRootIdentity()
-      .then((current) => {
+      .then(async (current) => {
         if (!active) return;
         if (!current) {
           setUnavailable(true);
@@ -23,6 +26,22 @@ export default function ChooseExperiencePage() {
           return;
         }
         setIdentity(current);
+        if (current.introducerDemo?.enabled === true) {
+          try {
+            const { data, error } = await supabase.auth.getSession();
+            const accessToken = data?.session?.access_token;
+            if (!error && accessToken) {
+              const response = await fetch("/api/family/session", {
+                cache: "no-store",
+                headers: { Authorization: `Bearer ${accessToken}` },
+              });
+              const payload = response.ok ? await response.json() : null;
+              if (active) setFamilyHubAvailable(isFamilyHubEntryAuthorized(current, response.ok, payload));
+            }
+          } catch {
+            if (active) setFamilyHubAvailable(false);
+          }
+        }
       })
       .catch(() => {
         if (active) setUnavailable(true);
@@ -91,7 +110,7 @@ export default function ChooseExperiencePage() {
             <p style={styles.adminLink}><a href="/organisation-structure">Open fictional organisation administration</a></p>
           )}
         </div>
-        {introducer && (
+        {introducer && familyHubAvailable && (
           <section style={{ ...styles.option, background: "rgba(232,239,226,.78)" }} aria-labelledby="family-hub-title">
             <h2 id="family-hub-title" style={styles.heading}>🌿 Root Health Family</h2>
             <p style={styles.text}>Open your separate professional space for practical consultancy guidance and clearly labelled fictional opportunity examples.</p>

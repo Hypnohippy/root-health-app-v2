@@ -6,9 +6,20 @@ import { fileURLToPath } from "node:url";
 import { createFamilyHubSessionResponse, familyHubEnabled } from "../lib/familyHubSession.server.js";
 import { ProfessionalDemoAccessError } from "../lib/professionalIntroducerDemoAuth.server.js";
 import { FAMILY_NAV_ITEMS, OPPORTUNITY_EXAMPLES, PRACTICE_GUIDES, PROFESSIONAL_LEARNING_TOPICS } from "../app/family/content.js";
+import { isFamilyHubEntryAuthorized } from "../lib/familyHubEntry.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const request = new Request("https://demo.example/api/family/session", { headers: { authorization: "Bearer test-only-token" } });
 const grantedSession = () => ({ email: "confirmed-consultant@example.test", user: { email: "confirmed-consultant@example.test" }, grant: { consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
+
+test("chooser exposes the Hub only for an enabled Introducer with an authorized Hub session", () => {
+  const introducer = { introducerDemo: { enabled: true } };
+  const authorized = { member: { verifiedEmail: "member@example.test" }, permissions: { fictionalDemo: true, liveEmployerPortfolio: false, rootAdministration: false, otherConsultantRecords: false, learningFeedbackCapture: false } };
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, authorized), true);
+  assert.equal(isFamilyHubEntryAuthorized({ introducerDemo: { enabled: false } }, true, authorized), false);
+  assert.equal(isFamilyHubEntryAuthorized({ introducerDemo: { enabled: true } }, false, authorized), false);
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, { ...authorized, permissions: { ...authorized.permissions, rootAdministration: true } }), false);
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, { ...authorized, permissions: { ...authorized.permissions, fictionalDemo: false } }), false);
+});
 
 test("Hub is disabled unless its explicit flag and the existing verified Introducer deployment are present", () => {
   assert.equal(familyHubEnabled({ ROOT_HEALTH_FAMILY_HUB_ENABLED: "true" }), false);
