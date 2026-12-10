@@ -32,16 +32,19 @@ function AccessNotice({ error }) {
 }
 
 function HomeContent({ member }) {
+  const firstName = String(member.displayName || "").trim().split(/\s+/)[0];
+  const greetingName = firstName && !firstName.includes("@") ? firstName : "there";
+
   return (
     <>
-      <section className="family-hero family-panel">
+      <section className="family-hero family-hero-home family-panel">
         <div className="family-hero-copy">
-          <p className="family-eyebrow">A professional community for people-focused consultants</p>
-          <h1>Welcome to Root Health Family{member.displayName ? `, ${member.displayName}` : ""}.</h1>
-          <p>Explore practical ways to support employers, help people engage with Root, and develop your own consultancy practice.</p>
+          <p className="family-eyebrow">Your professional space</p>
+          <h1 className="family-home-greeting">Welcome back, {greetingName}.</h1>
+          <p>Discover opportunities to support your clients and grow your consultancy.</p>
           <div className="family-actions">
             <Link className="family-button" href="/family/opportunities">Explore opportunities</Link>
-            <Link className="family-button family-button-secondary" href="/family/explore-root">Explore Root</Link>
+            <Link className="family-button family-button-secondary" href="/family/professional-learning">Professional learning</Link>
           </div>
         </div>
         <div className="family-status-card">
@@ -52,24 +55,34 @@ function HomeContent({ member }) {
         </div>
       </section>
 
-      <div className="family-grid family-grid-two">
-        <Panel>
-          <p className="family-eyebrow">Useful next step</p>
-          <h2>Turn a signal into a thoughtful conversation</h2>
-          <p>My Opportunities contains fictional consulting situations, questions for HR, practical steps, and ways to review follow-through.</p>
-          <Link className="family-inline-link" href="/family/opportunities">View the examples <span aria-hidden="true">→</span></Link>
-        </Panel>
-        <Panel>
-          <p className="family-eyebrow">Professional practice</p>
-          <h2>Make engagement workable for people</h2>
-          <p>Find reusable approaches for communication, manager involvement, digital access, and proportionate review.</p>
-          <Link className="family-inline-link" href="/family/learning-resources">Open practical guidance <span aria-hidden="true">→</span></Link>
-        </Panel>
-      </div>
-      <div className="family-callout family-callout-soft">
-        <strong>Phase 1 access boundary</strong>
-        <span>No live employer portfolio is connected. Client examples and opportunity scenarios are fictional demonstrations.</span>
-      </div>
+      <section className="family-client-intelligence family-panel" aria-labelledby="family-client-intelligence-title">
+        <div className="family-intelligence-heading">
+          <div>
+            <p className="family-eyebrow">Client intelligence · future-state preview</p>
+            <h2 id="family-client-intelligence-title">A clearer view of where to help next</h2>
+            <p>This future briefing is designed to connect authorised client signals with thoughtful, practical consultancy support.</p>
+          </div>
+          <span className="family-illustrative-badge">Illustrative only</span>
+        </div>
+        <p className="family-illustrative-notice">No employer accounts, live engagement measures, or client relationships are connected in Phase 1. Every example below is fictional.</p>
+        <div className="family-intelligence-metrics">
+          <div><span>Authorised employer clients</span><strong>3</strong><small>illustrative</small></div>
+          <div><span>Engaging well</span><strong>2</strong><small>illustrative</small></div>
+          <div><span>May need attention</span><strong>1</strong><small>illustrative</small></div>
+        </div>
+        <div className="family-intelligence-next">
+          <div>
+            <span className="family-field-label">Most significant illustrative opportunity</span>
+            <h3>Check whether launch support reaches shift and remote teams</h3>
+            <p>A fictional aggregate pattern could prompt a conversation about communication access. It cannot explain why any individual has or has not engaged.</p>
+          </div>
+          <div>
+            <span className="family-field-label">Suggested next action</span>
+            <p>Ask the authorised employer contact which communication channels and protected time are available, then agree a proportionate follow-up.</p>
+            <Link className="family-inline-link" href="/family/opportunities">Explore the fictional examples <span aria-hidden="true">→</span></Link>
+          </div>
+        </div>
+      </section>
     </>
   );
 }
@@ -151,29 +164,31 @@ function OpportunitiesContent() {
               <span className="family-fiction-label">Fictional example</span>
             </div>
             <h2>{item.title}</h2>
-            <div className="family-opportunity-evidence">
+            <div className="family-consultancy family-opportunity-service">
               <div>
-                <span className="family-field-label">Observed signal</span>
-                <p>{item.signal}</p>
+                <span className="family-field-label">Suggested professional service</span>
+                <p>{item.service}</p>
               </div>
-              <div>
-                <span className="family-field-label">Why it might matter</span>
+              <div className="family-opportunity-rationale">
+                <span className="family-field-label">Why Root identified this opportunity</span>
                 <p>{item.why}</p>
               </div>
+            </div>
+            <div className="family-opportunity-evidence">
+              <div>
+                <span className="family-field-label">Illustrative client signal</span>
+                <p>{item.signal}</p>
+              </div>
               <div className="family-unknown">
-                <span className="family-field-label">What cannot yet be concluded</span>
+                <span className="family-field-label">Evidence limits and what remains unknown</span>
                 <p>{item.unknown}</p>
               </div>
             </div>
-            <div className="family-consultancy">
-              <span className="family-field-label">Potential consultancy opportunity</span>
-              <p>{item.service}</p>
-            </div>
             <details className="family-details">
-              <summary>Questions, practical steps & follow-up</summary>
+              <summary>Explore suggested actions</summary>
               <div className="family-detail-grid">
                 <div>
-                  <h3>Questions for HR</h3>
+                  <h3>Questions to discuss with HR</h3>
                   <ul>{item.questions.map((question) => <li key={question}>{question}</li>)}</ul>
                 </div>
                 <div>
@@ -182,8 +197,12 @@ function OpportunitiesContent() {
                 </div>
               </div>
               <div className="family-followup">
-                <span className="family-field-label">Proposed follow-up and outcome measure</span>
+                <span className="family-field-label">Suggested follow-up</span>
                 <p>{item.followup}</p>
+              </div>
+              <div className="family-followup family-improvement-indicator">
+                <span className="family-field-label">What might indicate improvement</span>
+                <p>{item.improvement}</p>
               </div>
             </details>
           </article>
@@ -287,10 +306,10 @@ function ProfessionalLearningContent() {
       <section className="family-learning-promise">
         <span className="family-card-icon" aria-hidden="true">✧</span>
         <div>
-          <h2>When you have something to ask</h2>
-          <p>Feedback submission is not enabled yet. This page stores no response, tracks no clicks, and makes no claim about what consultants want or will pay for.</p>
+          <h2>Help shape future professional development</h2>
+          <p>In future, consultants may be able to ask professional questions, request extra guidance, share training interests, and indicate interest in paid webinars. Root would use voluntary, appropriately aggregated interests to identify useful development opportunities. Phase 1 collects, stores, and sends no responses; webinar demand has not been measured.</p>
         </div>
-        <span className="family-coming-soon">Not collecting responses</span>
+        <span className="family-coming-soon">Future option · not collecting</span>
       </section>
     </>
   );

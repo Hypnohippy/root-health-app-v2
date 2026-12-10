@@ -66,11 +66,26 @@ test("all seven sections are present and have internal routes", () => {
 
 test("six opportunity examples contain signal, rationale, uncertainty, opportunity, questions, steps, and review", () => {
   assert.equal(OPPORTUNITY_EXAMPLES.length, 6);
-  for (const field of ["signal", "why", "unknown", "service", "questions", "steps", "followup"]) assert.ok(OPPORTUNITY_EXAMPLES.every((item) => Boolean(item[field])), `missing ${field}`);
+  for (const field of ["signal", "why", "unknown", "service", "questions", "steps", "followup", "improvement"]) assert.ok(OPPORTUNITY_EXAMPLES.every((item) => Boolean(item[field])), `missing ${field}`);
   const serialized = JSON.stringify(OPPORTUNITY_EXAMPLES).toLowerCase();
   for (const term of ["activation", "repeat", "launch", "follow-through", "change", "positive"]) assert.ok(serialized.includes(term), `missing scenario ${term}`);
   assert.ok(OPPORTUNITY_EXAMPLES.every((item) => /fictional/i.test(item.signal)));
   assert.match(serialized, /does not prove|does not establish|does not tell us|does not show/);
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  assert.match(source, /Suggested professional service/);
+  assert.match(source, /Why Root identified this opportunity/);
+  assert.match(source, /Explore suggested actions/);
+  assert.match(source, /What might indicate improvement/);
+  assert.ok(source.indexOf("family-opportunity-service") < source.indexOf("family-opportunity-evidence"), "professional service should lead the supporting evidence");
+});
+
+test("Home has a compact future client-intelligence briefing with illustrative-only data", () => {
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  assert.match(source, /Welcome back, \{greetingName\}\./);
+  assert.match(source, /Discover opportunities to support your clients and grow your consultancy\./);
+  for (const phrase of ["Authorised employer clients", "Engaging well", "May need attention", "Most significant illustrative opportunity", "Suggested next action"]) assert.ok(source.includes(phrase), `missing ${phrase}`);
+  assert.match(source, /No employer accounts, live engagement measures, or client relationships are connected in Phase 1/);
+  assert.match(source, /Every example below is fictional/);
 });
 
 test("learning resources and professional learning are useful static content without collection", () => {
@@ -78,8 +93,10 @@ test("learning resources and professional learning are useful static content wit
   assert.ok(PROFESSIONAL_LEARNING_TOPICS.length >= 4);
   const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
   const apiSource = fs.readFileSync(path.join(root, "lib", "familyHubSession.server.js"), "utf8");
-  assert.match(source, /Feedback submission is not enabled yet/);
-  assert.match(source, /stores no response, tracks no clicks/);
+  assert.match(source, /ask professional questions, request extra guidance, share training interests, and indicate interest in paid webinars/);
+  assert.match(source, /voluntary, appropriately aggregated interests/);
+  assert.match(source, /Phase 1 collects, stores, and sends no responses/);
+  assert.match(source, /webinar demand has not been measured/);
   assert.doesNotMatch(source, /fetch\("\/api\/family\/(?:feedback|learning-interest)|method:\s*["']POST/);
 });
 
