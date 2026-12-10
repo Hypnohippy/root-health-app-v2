@@ -3,13 +3,29 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createFamilyHubSessionResponse, familyHubEnabled } from "../lib/familyHubSession.server.js";
+import { createFamilyHubSessionResponse, familyHubEnabled, familyHubPilotUserIds } from "../lib/familyHubSession.server.js";
 import { ProfessionalDemoAccessError } from "../lib/professionalIntroducerDemoAuth.server.js";
 import { FAMILY_NAV_ITEMS, OPPORTUNITY_EXAMPLES, PRACTICE_GUIDES, PROFESSIONAL_LEARNING_TOPICS } from "../app/family/content.js";
 import { isFamilyHubEntryAuthorized } from "../lib/familyHubEntry.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const request = new Request("https://demo.example/api/family/session", { headers: { authorization: "Bearer test-only-token" } });
-const grantedSession = () => ({ email: "confirmed-consultant@example.test", user: { email: "confirmed-consultant@example.test" }, grant: { consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
+const PILOT_USER_ID = "a1534d94-bcc6-4be4-9c58-22f8fc34b0cb";
+const OTHER_USER_ID = "51f36062-0c6a-49d0-a980-b2ba6e34aa4c";
+const pilotEnv = { ROOT_HEALTH_FAMILY_HUB_PILOT_USER_IDS: PILOT_USER_ID };
+const verifiedDemoEnv = {
+  ROOT_HEALTH_FAMILY_HUB_ENABLED: "true",
+  ROOT_DEPLOYMENT_MODE: "introducer",
+  VERCEL_ENV: "preview",
+  VERCEL_GIT_COMMIT_REF: "codex/professional-introducer-demo",
+  VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut",
+  ROOT_INTRODUCER_VERCEL_PROJECT_ID: "prj_5FntyaVgI1tQ7Q3IMKfkSTb2ETut",
+  ROOT_AUTH_PREVIEW_URL: "https://root-health-introduc-git-032178-david-princes-projects-d7530e40.vercel.app",
+  PROFESSIONAL_INTRODUCER_DEMO_ENABLED: "true",
+  ROOT_INTRODUCER_SUPABASE_PROJECT_REF: "waluyphoafylzcjuskcl",
+  ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva",
+  NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co",
+};
+const grantedSession = (userId = PILOT_USER_ID) => ({ userId, email: "confirmed-consultant@example.test", user: { id: userId, email: "confirmed-consultant@example.test" }, grant: { consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
 
 test("chooser exposes the Hub only for an enabled Introducer with an authorized Hub session", () => {
   const introducer = { introducerDemo: { enabled: true } };
@@ -22,12 +38,21 @@ test("chooser exposes the Hub only for an enabled Introducer with an authorized 
 });
 
 test("Hub is disabled unless its explicit flag and the existing verified Introducer deployment are present", () => {
-  assert.equal(familyHubEnabled({ ROOT_HEALTH_FAMILY_HUB_ENABLED: "true" }), false);
-  assert.equal(familyHubEnabled({ ROOT_HEALTH_FAMILY_HUB_ENABLED: "false" }), false);
+  assert.equal(familyHubEnabled(verifiedDemoEnv), true);
+  assert.equal(familyHubEnabled({ ...verifiedDemoEnv, ROOT_HEALTH_FAMILY_HUB_ENABLED: "false" }), false);
+  assert.equal(familyHubEnabled({ ...verifiedDemoEnv, ROOT_HEALTH_FAMILY_HUB_ENABLED: undefined }), false);
+  assert.equal(familyHubEnabled({ ...verifiedDemoEnv, VERCEL_PROJECT_ID: "prj-unrelated" }), false);
 });
 
-test("a verified invited professional receives only their own minimal session summary", async () => {
-  const response = await createFamilyHubSessionResponse(request, { enabled: true, authorize: async () => grantedSession() });
+test("pilot allowlist accepts only valid server-side Auth UUID entries", () => {
+  const ids = familyHubPilotUserIds({ ROOT_HEALTH_FAMILY_HUB_PILOT_USER_IDS: ` ${PILOT_USER_ID.toUpperCase()},not-an-id,${OTHER_USER_ID} ` });
+  assert.equal(ids.size, 2);
+  assert.equal(ids.has(PILOT_USER_ID), true);
+  assert.equal(familyHubPilotUserIds({}).size, 0);
+});
+
+test("a verified active pilot account receives only its own minimal session summary", async () => {
+  const response = await createFamilyHubSessionResponse(request, { enabled: true, env: pilotEnv, authorize: async () => grantedSession() });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.member.displayName, "Alex Consultant");
@@ -42,19 +67,40 @@ test("a verified invited professional receives only their own minimal session su
   assert.match(response.headers.get("cache-control"), /no-store/);
 });
 
-test("unauthenticated, expired, or revoked access fails closed without a profile payload", async () => {
+test("verified but unlisted introducers cannot access the pilot API", async () => {
+  let authorizationChecked = false;
+  const response = await createFamilyHubSessionResponse(request, {
+    enabled: true,
+    env: pilotEnv,
+    authorize: async () => { authorizationChecked = true; return grantedSession(OTHER_USER_ID); },
+  });
+  assert.equal(authorizationChecked, true);
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).member, undefined);
+});
+
+test("expired and revoked access cannot enter the pilot even if its Auth UUID is listed", async () => {
   for (const error of [new ProfessionalDemoAccessError("Sign in with your invited Root Health account.", 401), new ProfessionalDemoAccessError("Your professional demonstration access has expired or been revoked.", 403)]) {
-    const response = await createFamilyHubSessionResponse(request, { enabled: true, authorize: async () => { throw error; } });
+    const response = await createFamilyHubSessionResponse(request, { enabled: true, env: pilotEnv, authorize: async () => { throw error; } });
     assert.equal(response.status, error.status);
     assert.equal((await response.json()).member, undefined);
   }
 });
 
-test("disabled Hub responds not found without running authorization", async () => {
+test("master switch off returns not found before auth or pilot allowlist evaluation", async () => {
   let called = false;
-  const response = await createFamilyHubSessionResponse(request, { enabled: false, authorize: async () => { called = true; return grantedSession(); } });
+  const response = await createFamilyHubSessionResponse(request, {
+    env: { ...verifiedDemoEnv, ROOT_HEALTH_FAMILY_HUB_ENABLED: "false", ...pilotEnv },
+    authorize: async () => { called = true; return grantedSession(); },
+  });
   assert.equal(response.status, 404);
   assert.equal(called, false);
+});
+
+test("missing pilot allowlist fails closed even when the master switch and session are valid", async () => {
+  const response = await createFamilyHubSessionResponse(request, { enabled: true, env: {}, authorize: async () => grantedSession() });
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).member, undefined);
 });
 
 test("all seven sections are present and have internal routes", () => {
