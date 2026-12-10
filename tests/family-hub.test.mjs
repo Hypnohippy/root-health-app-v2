@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createFamilyHubSessionResponse, familyHubEnabled } from "../lib/familyHubSession.server.js";
+import { ProfessionalDemoAccessError } from "../lib/professionalIntroducerDemoAuth.server.js";
+import { FAMILY_NAV_ITEMS, OPPORTUNITY_EXAMPLES, PRACTICE_GUIDES, PROFESSIONAL_LEARNING_TOPICS } from "../app/family/content.js";
+import { isFamilyHubEntryAuthorized } from "../lib/familyHubEntry.js";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const request = new Request("https://demo.example/api/family/session", { headers: { authorization: "Bearer test-only-token" } });
+const grantedSession = () => ({ email: "confirmed-consultant@example.test", user: { email: "confirmed-consultant@example.test" }, grant: { consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
+
+test("chooser exposes the Hub only for an enabled Introducer with an authorized Hub session", () => {
+  const introducer = { introducerDemo: { enabled: true } };
+  const authorized = { member: { verifiedEmail: "member@example.test" }, permissions: { fictionalDemo: true, liveEmployerPortfolio: false, rootAdministration: false, otherConsultantRecords: false, learningFeedbackCapture: false } };
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, authorized), true);
+  assert.equal(isFamilyHubEntryAuthorized({ introducerDemo: { enabled: false } }, true, authorized), false);
+  assert.equal(isFamilyHubEntryAuthorized({ introducerDemo: { enabled: true } }, false, authorized), false);
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, { ...authorized, permissions: { ...authorized.permissions, rootAdministration: true } }), false);
+  assert.equal(isFamilyHubEntryAuthorized(introducer, true, { ...authorized, permissions: { ...authorized.permissions, fictionalDemo: false } }), false);
+});
+
+test("Hub is disabled unless its explicit flag and the existing verified Introducer deployment are present", () => {
+  assert.equal(familyHubEnabled({ ROOT_HEALTH_FAMILY_HUB_ENABLED: "true" }), false);
+  assert.equal(familyHubEnabled({ ROOT_HEALTH_FAMILY_HUB_ENABLED: "false" }), false);
+});
+
+test("a verified invited professional receives only their own minimal session summary", async () => {
+  const response = await createFamilyHubSessionResponse(request, { enabled: true, authorize: async () => grantedSession() });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.member.displayName, "Alex Consultant");
+  assert.equal(body.member.verifiedEmail, "confirmed-consultant@example.test");
+  assert.equal(body.member.status, "Professional access");
+  assert.equal(body.member.statusLabel, "Professional demonstration access verified");
+  assert.equal(body.permissions.liveEmployerPortfolio, false);
+  assert.equal(body.permissions.rootAdministration, false);
+  assert.equal(body.permissions.otherConsultantRecords, false);
+  assert.equal(body.permissions.learningFeedbackCapture, false);
+  for (const key of ["userId", "agreement", "commission", "admin", "employers"]) assert.equal(key in body, false);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+});
+
+test("unauthenticated, expired, or revoked access fails closed without a profile payload", async () => {
+  for (const error of [new ProfessionalDemoAccessError("Sign in with your invited Root Health account.", 401), new ProfessionalDemoAccessError("Your professional demonstration access has expired or been revoked.", 403)]) {
+    const response = await createFamilyHubSessionResponse(request, { enabled: true, authorize: async () => { throw error; } });
+    assert.equal(response.status, error.status);
+    assert.equal((await response.json()).member, undefined);
+  }
+});
+
+test("disabled Hub responds not found without running authorization", async () => {
+  let called = false;
+  const response = await createFamilyHubSessionResponse(request, { enabled: false, authorize: async () => { called = true; return grantedSession(); } });
+  assert.equal(response.status, 404);
+  assert.equal(called, false);
+});
+
+test("all seven sections are present and have internal routes", () => {
+  assert.equal(FAMILY_NAV_ITEMS.length, 7);
+  assert.deepEqual(FAMILY_NAV_ITEMS.map((item) => item.slug), ["home", "explore-root", "learning-resources", "opportunities", "referrals", "agreement-account", "professional-learning"]);
+  for (const item of FAMILY_NAV_ITEMS) assert.equal(item.href, `/family/${item.slug}`);
+  assert.ok(fs.existsSync(path.join(root, "app", "family", "[section]", "page.js")));
+});
+
+test("six opportunity examples contain signal, rationale, uncertainty, opportunity, questions, steps, and review", () => {
+  assert.equal(OPPORTUNITY_EXAMPLES.length, 6);
+  for (const field of ["signal", "why", "unknown", "service", "questions", "steps", "followup", "improvement"]) assert.ok(OPPORTUNITY_EXAMPLES.every((item) => Boolean(item[field])), `missing ${field}`);
+  const serialized = JSON.stringify(OPPORTUNITY_EXAMPLES).toLowerCase();
+  for (const term of ["activation", "repeat", "launch", "follow-through", "change", "positive"]) assert.ok(serialized.includes(term), `missing scenario ${term}`);
+  assert.ok(OPPORTUNITY_EXAMPLES.every((item) => /fictional/i.test(item.signal)));
+  assert.match(serialized, /does not prove|does not establish|does not tell us|does not show/);
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  assert.match(source, /Suggested professional service/);
+  assert.match(source, /Why Root identified this opportunity/);
+  assert.match(source, /Explore suggested actions/);
+  assert.match(source, /What might indicate improvement/);
+  assert.ok(source.indexOf("family-opportunity-service") < source.indexOf("family-opportunity-evidence"), "professional service should lead the supporting evidence");
+});
+
+test("Home has a compact future client-intelligence briefing with illustrative-only data", () => {
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  assert.match(source, /Welcome back, \{greetingName\}\./);
+  assert.match(source, /Discover opportunities to support your clients and grow your consultancy\./);
+  for (const phrase of ["Authorised employer clients", "Engaging well", "May need attention", "Most significant illustrative opportunity", "Suggested next action"]) assert.ok(source.includes(phrase), `missing ${phrase}`);
+  assert.match(source, /No employer accounts, live engagement measures, or client relationships are connected in Phase 1/);
+  assert.match(source, /Every example below is fictional/);
+});
+
+test("learning resources and professional learning are useful static content without collection", () => {
+  assert.ok(PRACTICE_GUIDES.length >= 5 && PRACTICE_GUIDES.every((guide) => guide.steps.length >= 3));
+  assert.ok(PROFESSIONAL_LEARNING_TOPICS.length >= 4);
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  const apiSource = fs.readFileSync(path.join(root, "lib", "familyHubSession.server.js"), "utf8");
+  assert.match(source, /ask professional questions, request extra guidance, share training interests, and indicate interest in paid webinars/);
+  assert.match(source, /voluntary, appropriately aggregated interests/);
+  assert.match(source, /Phase 1 collects, stores, and sends no responses/);
+  assert.match(source, /webinar demand has not been measured/);
+  assert.doesNotMatch(source, /fetch\("\/api\/family\/(?:feedback|learning-interest)|method:\s*["']POST/);
+});
+
+test("Root administration and existing fictional demo remain separate", () => {
+  const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  const apiSource = fs.readFileSync(path.join(root, "lib", "familyHubSession.server.js"), "utf8");
+  assert.match(apiSource, /rootAdministration:\s*false/);
+  assert.match(apiSource, /otherConsultantRecords:\s*false/);
+  assert.match(source, /href="\/demo\/interventions"/);
+  assert.ok(fs.existsSync(path.join(root, "app", "demo", "interventions", "page.js")));
+  assert.ok(fs.existsSync(path.join(root, "app", "api", "admin", "introducers", "route.js")));
+  assert.doesNotMatch(source, /href="\/admin|href="\/api\/admin/);
+});
+
+test("mobile navigation has a labelled menu, active state, and responsive styling", () => {
+  const component = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  const css = fs.readFileSync(path.join(root, "app", "family", "family.css"), "utf8");
+  assert.match(component, /aria-label="Root Health Family mobile navigation"/);
+  assert.match(component, /aria-current=\{item\.slug === section \? "page" : undefined\}/);
+  assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /prefers-reduced-motion/);
+});
