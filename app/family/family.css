@@ -30,3 +30,33 @@
 .family-opportunity-evidence{grid-template-columns:repeat(2,minmax(0,1fr))}
 .family-improvement-indicator{border-top:1px solid rgba(55,76,54,.09)}
 @media(max-width:760px){.family-hero-home{grid-template-columns:1fr;gap:15px}.family-hero-home .family-status-card{max-width:none}.family-intelligence-heading{flex-direction:column;gap:10px}.family-intelligence-heading h2{font-size:22px}.family-intelligence-metrics{gap:7px}.family-intelligence-metrics>div{grid-template-columns:1fr;padding:11px 9px}.family-intelligence-metrics strong{grid-row:auto;font-size:24px}.family-intelligence-metrics small{font-size:8px}.family-intelligence-next{grid-template-columns:1fr;gap:8px}.family-opportunity-service{grid-template-columns:1fr;gap:12px;padding:17px}.family-opportunity-service>div+div{padding:12px 0 0;border-left:0;border-top:1px solid rgba(55,76,54,.12)}}
+
+.family-scenario-picker{display:grid;grid-template-columns:minmax(170px,240px) minmax(0,1fr);gap:5px 14px;align-items:center;margin:14px 0;padding:13px 15px;border:1px solid rgba(65,86,62,.13);border-radius:14px;background:rgba(255,255,255,.72)}
+.family-scenario-picker .family-field-label{grid-column:1/-1}
+.family-scenario-picker select,.family-learning-exercise textarea{width:100%;box-sizing:border-box;border:1px solid rgba(65,86,62,.22);border-radius:10px;background:#fff;color:#2e4231;font:inherit;line-height:1.55;padding:11px 12px}
+.family-scenario-picker select:focus-visible,.family-learning-exercise textarea:focus-visible{outline:3px solid #779268;outline-offset:2px}
+.family-scenario-picker small{color:#5d6b5a;font-size:11px;line-height:1.45}
+.family-report-period,.family-evidence-limit{margin:11px 0 0;color:#5d6b5a;font-size:11px;line-height:1.6}
+.family-rule-summary{margin:12px 0 0;padding:11px 13px;border-left:3px solid #899a7c;background:rgba(233,239,227,.72);color:#4f5d4c;font-size:11px;line-height:1.6}
+.family-demo-aggregate{margin-top:16px;background:rgba(251,252,247,.88)}
+.family-demo-aggregate h2{margin:6px 0 8px;color:#304435;font:500 22px/1.3 Georgia,serif}
+.family-demo-aggregate>p{color:#566453;font-size:12px;line-height:1.65}
+.family-period-list{display:grid;gap:8px;margin:13px 0 0;padding:0;list-style:none}
+.family-period-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:12px;background:#edf2e9;color:#344a35;font-size:12px}
+.family-period-list li span{color:#5d6b5a;text-align:right}
+.family-opportunity-client{margin:2px 0 13px;color:#596858;font-size:13px;font-weight:700}
+.family-callout-resolved{margin-bottom:14px;background:#e8f1e6;color:#3d5a3d}
+.family-learning-exercise{margin-top:18px;background:linear-gradient(140deg,rgba(255,255,255,.95),rgba(238,244,234,.95))}
+.family-learning-exercise h2{max-width:850px;margin:7px 0;color:#304435;font:500 25px/1.3 Georgia,serif}
+.family-learning-exercise>p{color:#536150;font-size:13px;line-height:1.65}
+.family-learning-exercise-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.family-learning-exercise-grid label{display:grid;align-content:start;gap:7px;color:#4f5d4c}
+.family-learning-exercise-grid label textarea{resize:vertical;min-height:76px;font-size:12px}
+.family-learning-review{grid-column:1/-1}
+.family-learning-brief-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-top:18px;padding-top:15px;border-top:1px solid rgba(55,76,54,.12)}
+.family-learning-brief-heading h3{margin:0 0 4px;color:#304435;font-size:16px}
+.family-learning-brief-heading p{margin:0;color:#5d6b5a;font-size:11px;line-height:1.5}
+.family-learning-brief-heading .family-button{flex:none;border:0;cursor:pointer}
+.family-learning-brief-output{min-height:260px;margin-top:12px;resize:vertical;background:#f9faf6!important;font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;font-size:11px!important}
+.family-learning-copy-status{color:#3d5a3d;font-size:12px}
+@media(max-width:760px){.family-scenario-picker{grid-template-columns:1fr;gap:7px}.family-scenario-picker .family-field-label{grid-column:auto}.family-period-list li{display:grid;gap:3px}.family-period-list li span{text-align:left}.family-learning-exercise-grid{grid-template-columns:1fr}.family-learning-review{grid-column:auto}.family-learning-brief-heading{align-items:flex-start;flex-direction:column}.family-learning-brief-heading .family-button{width:100%}}

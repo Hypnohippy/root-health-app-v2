@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import RootEnso from "../../components/RootEnso";
 import { supabase } from "../../lib/supabase";
 import {
   FAMILY_NAV_ITEMS,
-  OPPORTUNITY_EXAMPLES,
   PRACTICE_GUIDES,
   PROFESSIONAL_LEARNING_TOPICS,
 } from "./content";
+import { buildFamilyHubFixtureSet, buildFamilyHubIntelligence, FAMILY_HUB_FIXTURE_SCENARIOS } from "../../lib/familyHubIntelligence";
+import { buildProfessionalLearningBrief, FICTIONAL_ENGAGEMENT_CASE } from "../../lib/familyHubLearning";
 import "./family.css";
 
 function Panel({ children, className = "" }) {
@@ -31,7 +32,7 @@ function AccessNotice({ error }) {
   );
 }
 
-function HomeContent({ member }) {
+function HomeContent({ member, report, scenarioId, onScenarioChange, demoAggregate, aggregateError }) {
   const firstName = String(member.displayName || "").trim().split(/\s+/)[0];
   const greetingName = firstName && !firstName.includes("@") ? firstName : "there";
 
@@ -58,32 +59,65 @@ function HomeContent({ member }) {
       <section className="family-client-intelligence family-panel" aria-labelledby="family-client-intelligence-title">
         <div className="family-intelligence-heading">
           <div>
-            <p className="family-eyebrow">Client intelligence · future-state preview</p>
+            <p className="family-eyebrow">Client intelligence · fictional scenario lab</p>
             <h2 id="family-client-intelligence-title">A clearer view of where to help next</h2>
-            <p>This future briefing is designed to connect authorised client signals with thoughtful, practical consultancy support.</p>
+            <p>Explore how defined aggregate signals can lead to proportionate professional support.</p>
           </div>
-          <span className="family-illustrative-badge">Illustrative only</span>
+          <span className="family-illustrative-badge">Fictional only</span>
         </div>
-        <p className="family-illustrative-notice">No employer accounts, live engagement measures, or client relationships are connected in Phase 1. Every example below is fictional.</p>
+        <p className="family-illustrative-notice">These scenario fixtures are separate from employer accounts. No live client relationship or employer engagement feed is connected.</p>
+        <label className="family-scenario-picker">
+          <span className="family-field-label">Change the fictional evidence</span>
+          <select value={scenarioId} onChange={(event) => onScenarioChange(event.target.value)}>
+            {FAMILY_HUB_FIXTURE_SCENARIOS.map((scenario) => <option key={scenario.id} value={scenario.id}>{scenario.label}</option>)}
+          </select>
+          <small>{FAMILY_HUB_FIXTURE_SCENARIOS.find((scenario) => scenario.id === scenarioId)?.description}</small>
+        </label>
         <div className="family-intelligence-metrics">
-          <div><span>Authorised employer clients</span><strong>3</strong><small>illustrative</small></div>
-          <div><span>Engaging well</span><strong>2</strong><small>illustrative</small></div>
-          <div><span>May need attention</span><strong>1</strong><small>illustrative</small></div>
+          <div><span>Fictional clients in this scenario</span><strong>{report.summary.fictionalClientCount}</strong><small>fixture set</small></div>
+          <div><span>Engaging well</span><strong>{report.summary.engagingWell}</strong><small>fixture set</small></div>
+          <div><span>Potentially needs support</span><strong>{report.summary.potentiallyNeedsSupport}</strong><small>fixture set</small></div>
         </div>
         <div className="family-intelligence-next">
           <div>
-            <span className="family-field-label">Most significant illustrative opportunity</span>
-            <h3>Check whether launch support reaches shift and remote teams</h3>
-            <p>A fictional aggregate pattern could prompt a conversation about communication access. It cannot explain why any individual has or has not engaged.</p>
+            <span className="family-field-label">Most significant current opportunity</span>
+            <h3>{report.summary.leadingOpportunity?.title || "No current evidence-backed opportunity"}</h3>
+            <p>{report.summary.leadingOpportunity ? `${report.summary.leadingOpportunity.clientName}: ${report.summary.leadingOpportunity.observedSignal}` : `${report.summary.insufficientEvidence} fixture client(s) need fresher, comparable evidence before Root can suggest action.`}</p>
           </div>
           <div>
             <span className="family-field-label">Suggested next action</span>
-            <p>Ask the authorised employer contact which communication channels and protected time are available, then agree a proportionate follow-up.</p>
-            <Link className="family-inline-link" href="/family/opportunities">Explore the fictional examples <span aria-hidden="true">→</span></Link>
+            <p>{report.summary.suggestedNextAction}</p>
+            <Link className="family-inline-link" href="/family/opportunities">Review the generated opportunities <span aria-hidden="true">→</span></Link>
           </div>
         </div>
+        <p className="family-rule-summary">Rules: initial activation below 50% prompts an access review; repeat use must fall at least 15 percentage points across comparable 28-day windows; follow-through below 50% prompts implementation review. Actionable measures require at least 5 contributors and current evidence no older than 60 days. A verified organisational change may prompt a review for up to 90 days.</p>
+        <p className="family-report-period">Scenario report calculated {new Date(report.reportingAsOf).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}. Rules use aggregate evidence only; they do not infer individual reasons or predict outcomes.</p>
       </section>
+      <ExistingDemoAggregate aggregate={demoAggregate} error={aggregateError} />
     </>
+  );
+}
+
+function ExistingDemoAggregate({ aggregate, error }) {
+  return (
+    <section className="family-panel family-demo-aggregate" aria-labelledby="family-existing-demo-data-title">
+      <div className="family-intelligence-heading">
+        <div>
+          <p className="family-eyebrow">Existing Root demo · separate data source</p>
+          <h2 id="family-existing-demo-data-title">What the current fictional workplace data actually contains</h2>
+        </div>
+        <span className="family-illustrative-badge">Read only</span>
+      </div>
+      {aggregate ? (
+        <>
+          <p><strong>{aggregate.organisationLabel}</strong> has a fictional roster of {aggregate.organisationSize ?? "an unavailable number of"} records. This stored source contains baseline and follow-up wellbeing assessments; it does not contain platform activation or repeat platform-use measures.</p>
+          {aggregate.assessmentPeriods.length ? <ul className="family-period-list">{aggregate.assessmentPeriods.map((period) => <li key={period.label}><strong>{period.label}</strong><span>{period.participants} contributors · aggregate wellbeing measures{period.stress === null ? "" : ` · stress ${period.stress.toFixed(1)}/10`}{period.sleep === null ? "" : ` · sleep difficulty ${period.sleep.toFixed(1)}/10`}</span></li>)}</ul> : <p>{aggregate.baselineSuppressed ? "Baseline data is withheld until the five-contributor privacy floor is met." : "No qualifying aggregate periods are currently available."}</p>}
+          <p className="family-evidence-limit">{aggregate.privacyNote} {aggregate.periodComparability} These stored wellbeing assessments are displayed as a source check and are not re-labelled as platform engagement.</p>
+        </>
+      ) : (
+        <p role="status">{error || "Checking the existing fictional aggregate source…"} Scenario fixtures remain available separately; source records are not changed.</p>
+      )}
+    </section>
   );
 }
 
@@ -144,7 +178,7 @@ function LearningResourcesContent() {
   );
 }
 
-function OpportunitiesContent() {
+function OpportunitiesContent({ report }) {
   return (
     <>
       <header className="family-page-heading family-page-heading-opportunities">
@@ -154,16 +188,19 @@ function OpportunitiesContent() {
       </header>
       <div className="family-callout family-callout-demo">
         <span className="family-demo-mark">FICTIONAL</span>
-        <span>All six scenarios below are demonstration material. They are not live client data, measured results, or evidence of demand for a paid service.</span>
+        <span>Cards below are calculated from the selected fictional fixture inputs; they are not employer records or evidence of demand for a paid service.</span>
       </div>
+      {report.resolved.length > 0 && <div className="family-callout family-callout-resolved" aria-live="polite"><strong>Recommendation update</strong><span>{report.resolved.map((item) => item.summary).join(" ")}</span></div>}
+      {report.clients.some((client) => client.limitations.length > 0) && <div className="family-callout family-callout-soft"><strong>Evidence limitations</strong><span>{report.clients.filter((client) => client.limitations.length > 0).map((client) => `${client.clientName}: ${client.limitations.join(" ")}`).join(" ")}</span></div>}
       <div className="family-opportunity-list">
-        {OPPORTUNITY_EXAMPLES.map((item, index) => (
+        {report.opportunities.map((item, index) => (
           <article className="family-opportunity family-panel" key={item.id}>
             <div className="family-opportunity-top">
               <span className="family-opportunity-index">0{index + 1}</span>
-              <span className="family-fiction-label">Fictional example</span>
+              <span className="family-fiction-label">Priority {index + 1} · {item.evidenceLabel}</span>
             </div>
             <h2>{item.title}</h2>
+            <p className="family-opportunity-client">{item.clientName}</p>
             <div className="family-consultancy family-opportunity-service">
               <div>
                 <span className="family-field-label">Suggested professional service</span>
@@ -171,17 +208,17 @@ function OpportunitiesContent() {
               </div>
               <div className="family-opportunity-rationale">
                 <span className="family-field-label">Why Root identified this opportunity</span>
-                <p>{item.why}</p>
+                <p>{item.why} Reporting period: {item.reportingPeriod}{item.comparison ? ` (${item.comparison})` : ""}; at least {item.contributors} aggregate contributors.</p>
               </div>
             </div>
             <div className="family-opportunity-evidence">
               <div>
                 <span className="family-field-label">Illustrative client signal</span>
-                <p>{item.signal}</p>
+                <p>{item.observedSignal}</p>
               </div>
               <div className="family-unknown">
                 <span className="family-field-label">Evidence limits and what remains unknown</span>
-                <p>{item.unknown}</p>
+                <p>{item.cannotConclude}</p>
               </div>
             </div>
             <details className="family-details">
@@ -193,12 +230,12 @@ function OpportunitiesContent() {
                 </div>
                 <div>
                   <h3>Practical steps</h3>
-                  <ol>{item.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+                  <ol>{item.actions.map((step) => <li key={step}>{step}</li>)}</ol>
                 </div>
               </div>
               <div className="family-followup">
                 <span className="family-field-label">Suggested follow-up</span>
-                <p>{item.followup}</p>
+                <p>{item.followUp}</p>
               </div>
               <div className="family-followup family-improvement-indicator">
                 <span className="family-field-label">What might indicate improvement</span>
@@ -208,6 +245,7 @@ function OpportunitiesContent() {
           </article>
         ))}
       </div>
+      {report.opportunities.length === 0 && report.resolved.length === 0 && <Panel><h2>No current opportunity from this evidence</h2><p>The selected fixture does not meet a configured rule for action. Root will not keep an old recommendation visible or invent one.</p></Panel>}
     </>
   );
 }
@@ -283,6 +321,23 @@ function AccountContent({ member }) {
 }
 
 function ProfessionalLearningContent() {
+  const [observation, setObservation] = useState(FICTIONAL_ENGAGEMENT_CASE.observation);
+  const [possibleExplanations, setPossibleExplanations] = useState("Access, communication timing, competing work, or perceived usefulness could be explored with HR. None is established by the measure.");
+  const [hrQuestions, setHrQuestions] = useState("Were the planned follow-ups delivered?\nDid work patterns or access change?\nWhat would make continued use useful?");
+  const [service, setService] = useState("A structured engagement review with HR, followed by one agreed, proportionate access or communication action.");
+  const [review, setReview] = useState("Confirm comparable 28-day definitions, agree an owner and review date, then compare aggregate activity after the action. Do not claim causation.");
+  const [copyStatus, setCopyStatus] = useState("");
+  const brief = buildProfessionalLearningBrief({ observation, possibleExplanations, hrQuestions, service, review });
+
+  async function copyBrief() {
+    try {
+      await navigator.clipboard.writeText(brief);
+      setCopyStatus("Brief copied. It has not been saved or sent to Root.");
+    } catch {
+      setCopyStatus("Copy is unavailable in this browser. Select and copy the editable brief below.");
+    }
+  }
+
   return (
     <>
       <header className="family-page-heading">
@@ -290,10 +345,6 @@ function ProfessionalLearningContent() {
         <h1>Develop the practice around your work.</h1>
         <p>Root plans to support professional questions, useful guidance, learning interests, and potential paid development for consultants.</p>
       </header>
-      <div className="family-callout family-callout-soft">
-        <strong>Designed for consultants</strong>
-        <span>Future learning offers are intended for the professional community—not for employer employees. No interest or demand is being measured in this Phase 1 area.</span>
-      </div>
       <div className="family-learning-grid">
         {PROFESSIONAL_LEARNING_TOPICS.map((topic, index) => (
           <Panel className="family-learning-card" key={topic.title}>
@@ -303,13 +354,29 @@ function ProfessionalLearningContent() {
           </Panel>
         ))}
       </div>
+      <section className="family-panel family-learning-exercise" aria-labelledby="family-learning-exercise-title">
+        <p className="family-eyebrow">Interactive practice · no response collection</p>
+        <h2 id="family-learning-exercise-title">Turning employee engagement evidence into a valuable HR conversation</h2>
+        <p><strong>{FICTIONAL_ENGAGEMENT_CASE.employer}</strong>: {FICTIONAL_ENGAGEMENT_CASE.observation}</p>
+        <p className="family-evidence-limit">{FICTIONAL_ENGAGEMENT_CASE.limitation}</p>
+        <div className="family-learning-exercise-grid">
+          <label><span className="family-field-label">1. What is observed?</span><textarea value={observation} onChange={(event) => setObservation(event.target.value)} rows={3} /></label>
+          <label><span className="family-field-label">2. What are plausible explanations to ask about?</span><textarea value={possibleExplanations} onChange={(event) => setPossibleExplanations(event.target.value)} rows={3} /></label>
+          <label><span className="family-field-label">3. Questions to ask HR</span><textarea value={hrQuestions} onChange={(event) => setHrQuestions(event.target.value)} rows={4} /></label>
+          <label><span className="family-field-label">4. A proportionate service to discuss</span><textarea value={service} onChange={(event) => setService(event.target.value)} rows={3} /></label>
+          <label className="family-learning-review"><span className="family-field-label">5. How will you review the action?</span><textarea value={review} onChange={(event) => setReview(event.target.value)} rows={3} /></label>
+        </div>
+        <div className="family-learning-brief-heading"><div><h3>Copy-ready conversation brief</h3><p>Edit the fields above before copying. This exercise stays in browser memory only; do not enter personal or real employee information.</p></div><button className="family-button" type="button" onClick={copyBrief}>Copy conversation brief</button></div>
+        <textarea className="family-learning-brief-output" aria-label="Conversation brief preview" value={brief} rows={15} readOnly />
+        {copyStatus && <p role="status" className="family-learning-copy-status">{copyStatus}</p>}
+      </section>
       <section className="family-learning-promise">
         <span className="family-card-icon" aria-hidden="true">✧</span>
         <div>
           <h2>Help shape future professional development</h2>
-          <p>In future, consultants may be able to ask professional questions, request extra guidance, share training interests, and indicate interest in paid webinars. Root would use voluntary, appropriately aggregated interests to identify useful development opportunities. Phase 1 collects, stores, and sends no responses; webinar demand has not been measured.</p>
+          <p>Further modules could let consultants ask professional questions, request additional guidance, and express training or paid-webinar interests. Root could use voluntary, appropriately aggregated interests to plan useful development. This Hub collects no exercise answers or professional interests; webinar demand has not been measured.</p>
         </div>
-        <span className="family-coming-soon">Future option · not collecting</span>
+        <span className="family-coming-soon">Future modules · not collecting</span>
       </section>
     </>
   );
@@ -330,6 +397,11 @@ export default function RootHealthFamilyHub({ section }) {
   const [access, setAccess] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scenarioId, setScenarioId] = useState("healthy");
+  const [demoAggregate, setDemoAggregate] = useState(null);
+  const [aggregateError, setAggregateError] = useState("");
+  const fixtureClients = useMemo(() => buildFamilyHubFixtureSet(scenarioId), [scenarioId]);
+  const report = useMemo(() => buildFamilyHubIntelligence(fixtureClients), [fixtureClients]);
   const ActiveContent = SECTION_CONTENT[section];
   const currentItem = FAMILY_NAV_ITEMS.find((item) => item.slug === section);
 
@@ -355,6 +427,17 @@ export default function RootHealthFamilyHub({ section }) {
           throw new Error(result.error || "Your Root Health Family access could not be verified.");
         }
         if (active) setAccess(result);
+        fetch("/api/family/intelligence", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${data.session.access_token}` },
+        }).then(async (intelligenceResponse) => {
+          const intelligenceBody = await intelligenceResponse.json().catch(() => ({}));
+          if (!active) return;
+          if (intelligenceResponse.ok) setDemoAggregate(intelligenceBody);
+          else setAggregateError(intelligenceBody.error || "The read-only fictional aggregate is temporarily unavailable.");
+        }).catch(() => {
+          if (active) setAggregateError("The read-only fictional aggregate is temporarily unavailable.");
+        });
       } catch (error) {
         if (active) setLoadError(error?.message || "The Hub is temporarily unavailable.");
       }
@@ -362,6 +445,19 @@ export default function RootHealthFamilyHub({ section }) {
     verify();
     return () => { active = false; };
   }, [router, section]);
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem("root-family-fictional-scenario");
+      if (FAMILY_HUB_FIXTURE_SCENARIOS.some((scenario) => scenario.id === saved)) setScenarioId(saved);
+    } catch { /* Fixture selection is temporary and can be changed again. */ }
+  }, []);
+
+  function selectScenario(nextScenario) {
+    if (!FAMILY_HUB_FIXTURE_SCENARIOS.some((scenario) => scenario.id === nextScenario)) return;
+    setScenarioId(nextScenario);
+    try { window.sessionStorage.setItem("root-family-fictional-scenario", nextScenario); } catch { /* Session storage is optional. */ }
+  }
 
   if (loadError) return <AccessNotice error={loadError} />;
   if (!access) return <AccessNotice />;
@@ -411,7 +507,7 @@ export default function RootHealthFamilyHub({ section }) {
             </div>
           </div>
           <div className="family-content">
-            {section === "home" ? <HomeContent member={member} /> : section === "agreement-account" ? <AccountContent member={member} /> : ActiveContent ? <ActiveContent member={member} /> : null}
+            {section === "home" ? <HomeContent member={member} report={report} scenarioId={scenarioId} onScenarioChange={selectScenario} demoAggregate={demoAggregate} aggregateError={aggregateError} /> : section === "opportunities" ? <OpportunitiesContent report={report} /> : section === "agreement-account" ? <AccountContent member={member} /> : ActiveContent ? <ActiveContent member={member} /> : null}
           </div>
           <footer className="family-footer"><span>Root Health Family</span><span>Professional workspace · fictional examples are labelled</span></footer>
         </section>
