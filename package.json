@@ -23,7 +23,7 @@
     "test:introducer-database-rls": "node --experimental-default-type=module --test tests/introducer-database-rls.test.mjs tests/introducer-voice-usage-admin.test.mjs",
     "test:introducer-voice-termination": "node --experimental-default-type=module --test tests/introducer-voice-termination.test.mjs tests/introducer-voice-multiconnection.integration.test.mjs",
     "test:root-auth-redirect": "node --experimental-default-type=module --test tests/root-auth-redirect.test.mjs",
-    "test:family-hub": "node --experimental-default-type=module --test tests/family-hub.test.mjs"
+    "test:family-hub": "node --experimental-default-type=module --test tests/family-hub.test.mjs tests/family-hub-intelligence.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

@@ -25,7 +25,7 @@ const verifiedDemoEnv = {
   ROOT_PRODUCTION_SUPABASE_PROJECT_REF: "witkwlgldxjwwxmpcyva",
   NEXT_PUBLIC_SUPABASE_URL: "https://waluyphoafylzcjuskcl.supabase.co",
 };
-const grantedSession = (userId = PILOT_USER_ID) => ({ userId, email: "confirmed-consultant@example.test", user: { id: userId, email: "confirmed-consultant@example.test" }, grant: { consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
+const grantedSession = (userId = PILOT_USER_ID) => ({ userId, email: "confirmed-consultant@example.test", user: { id: userId, email: "confirmed-consultant@example.test" }, grant: { id: "test-grant", demoOrganisationId: "fictional-org", consultantLabel: "Alex Consultant", expiresAt: "2027-01-31T00:00:00.000Z" } });
 
 test("chooser exposes the Hub only for an enabled Introducer with an authorized Hub session", () => {
   const introducer = { introducerDemo: { enabled: true } };
@@ -125,13 +125,15 @@ test("six opportunity examples contain signal, rationale, uncertainty, opportuni
   assert.ok(source.indexOf("family-opportunity-service") < source.indexOf("family-opportunity-evidence"), "professional service should lead the supporting evidence");
 });
 
-test("Home has a compact future client-intelligence briefing with illustrative-only data", () => {
+test("Home briefing uses calculated fictional fixture metrics rather than static client counts", () => {
   const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
+  const engineSource = fs.readFileSync(path.join(root, "lib", "familyHubIntelligence.js"), "utf8");
   assert.match(source, /Welcome back, \{greetingName\}\./);
   assert.match(source, /Discover opportunities to support your clients and grow your consultancy\./);
-  for (const phrase of ["Authorised employer clients", "Engaging well", "May need attention", "Most significant illustrative opportunity", "Suggested next action"]) assert.ok(source.includes(phrase), `missing ${phrase}`);
-  assert.match(source, /No employer accounts, live engagement measures, or client relationships are connected in Phase 1/);
-  assert.match(source, /Every example below is fictional/);
+  for (const phrase of ["Fictional clients in this scenario", "Engaging well", "Potentially needs support", "Most significant current opportunity", "Suggested next action"]) assert.ok(source.includes(phrase), `missing ${phrase}`);
+  assert.match(source, /buildFamilyHubIntelligence\(fixtureClients\)/);
+  assert.match(engineSource, /Separate fictional test fixtures/);
+  assert.doesNotMatch(source, /<strong>3<\/strong>|<strong>2<\/strong>/);
 });
 
 test("learning resources and professional learning are useful static content without collection", () => {
@@ -139,10 +141,12 @@ test("learning resources and professional learning are useful static content wit
   assert.ok(PROFESSIONAL_LEARNING_TOPICS.length >= 4);
   const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
   const apiSource = fs.readFileSync(path.join(root, "lib", "familyHubSession.server.js"), "utf8");
-  assert.match(source, /ask professional questions, request extra guidance, share training interests, and indicate interest in paid webinars/);
+  assert.match(source, /Further modules could let consultants ask professional questions, request additional guidance/);
   assert.match(source, /voluntary, appropriately aggregated interests/);
-  assert.match(source, /Phase 1 collects, stores, and sends no responses/);
+  assert.match(source, /This Hub collects no exercise answers or professional interests/);
   assert.match(source, /webinar demand has not been measured/);
+  assert.match(source, /buildProfessionalLearningBrief/);
+  assert.match(source, /Copy conversation brief/);
   assert.doesNotMatch(source, /fetch\("\/api\/family\/(?:feedback|learning-interest)|method:\s*["']POST/);
 });
 
