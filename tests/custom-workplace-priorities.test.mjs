@@ -25,6 +25,7 @@ test("custom concerns are persisted in existing HR watch items and make their wa
  assert.match(page,/setSelectedWatchItems\(current=>/);
  assert.match(page,/watch_items: selectedWatchItems/);
  assert.match(proposal,/priorityFocus/);
- assert.match(proposal,/CURRENT OBSERVATION PRIORITIES:/);
- assert.match(proposal,/priority_summary/);
+ assert.match(proposal,/ANONYMOUS OBSERVATION PRIORITIES:/);
+ assert.match(proposal,/\.map\(\(item\) => item\.label\)/);
+ assert.match(proposal,/notes:\s*\[opsNotes/);
 });
