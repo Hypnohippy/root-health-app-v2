@@ -10,6 +10,7 @@ import { supabase } from "../../../lib/supabase";
 import { introducerTypes, supportsMarket } from "../../../lib/introducerMarkets";
 import IntroducerGoogleAgreement from "../../../components/IntroducerGoogleAgreement";
 import PartnerSuccessIntelligence from "../../../components/PartnerSuccessIntelligence";
+import PartnerSuccessErrorBoundary from "../../../components/PartnerSuccessErrorBoundary";
 
 const EMPTY_FORM = {
   introducerMarket: "corporate",
@@ -1616,7 +1617,11 @@ async function markCommissionPaid(
           </div>
         ) : null}
 
-        {adminVerified ? <PartnerSuccessIntelligence /> : null}
+        {adminVerified ? (
+          <PartnerSuccessErrorBoundary>
+            <PartnerSuccessIntelligence />
+          </PartnerSuccessErrorBoundary>
+        ) : null}
 
         {totals.dueCount > 0 ? (
   <div style={styles.commissionDueAlert}>

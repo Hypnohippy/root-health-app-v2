@@ -21,7 +21,8 @@
     "test:hr-coach-security": "node --experimental-default-type=module --test tests/hr-coach-security.test.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8"
+    "@electric-sql/pglite": "^0.5.8",
+    "react-test-renderer": "18.2.0"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",

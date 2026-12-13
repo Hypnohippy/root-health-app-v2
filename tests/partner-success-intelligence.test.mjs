@@ -1,4 +1,7 @@
 import test from "node:test";
+import React from "react";
+import TestRenderer from "react-test-renderer";
+import PartnerSuccessErrorBoundary, { PARTNER_SUCCESS_ERROR_FALLBACK } from "../components/PartnerSuccessErrorBoundary.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -112,7 +115,7 @@ test("Global Admin panel is gated on successful existing Root-admin API response
   const route = await readFile(new URL("../app/api/admin/introducers/route.js", import.meta.url), "utf8");
   assert.match(page, /setAdminVerified\(false\)/);
   assert.match(page, /setAdminVerified\(true\)/);
-  assert.match(page, /adminVerified\s*\?\s*<PartnerSuccessIntelligence\s*\/>\s*:\s*null/);
+  assert.match(page, /adminVerified\s*\?\s*\(\s*<PartnerSuccessErrorBoundary>\s*<PartnerSuccessIntelligence\s*\/>\s*<\/PartnerSuccessErrorBoundary>\s*\)\s*:\s*null/);
   assert.match(route, /async function requireRootAdmin/);
   assert.match(route, /!rootAdminEmails\.includes\s*\(/);
 });
@@ -128,4 +131,62 @@ test("Stage 1 does not create a data route or send/store/copy consultant activit
   assert.equal(component.includes("mailto:"), false);
   assert.match(component, /reset on refresh/);
   assert.match(engine, /source === "synthetic_fixture"/);
+});
+
+
+function renderExpectedPanelFailure(element) {
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    return TestRenderer.create(element);
+  } finally {
+    console.error = originalError;
+  }
+}
+
+function IntentionallyFailingPanel() {
+  throw new Error("intentional Partner Success boundary test");
+}
+
+test("the local boundary renders healthy panel content normally", () => {
+  const tree = TestRenderer.create(
+    React.createElement(
+      PartnerSuccessErrorBoundary,
+      null,
+      React.createElement("section", { "aria-label": "Partner Success panel" }, "Synthetic panel content"),
+    ),
+  );
+  assert.equal(tree.root.findByProps({ "aria-label": "Partner Success panel" }).children[0], "Synthetic panel content");
+});
+
+test("a render failure is replaced by the accessible local fallback", () => {
+  const tree = renderExpectedPanelFailure(
+    React.createElement(
+      PartnerSuccessErrorBoundary,
+      null,
+      React.createElement(IntentionallyFailingPanel),
+    ),
+  );
+  const fallback = tree.root.findByProps({ role: "alert" });
+  assert.equal(fallback.children.join(""), PARTNER_SUCCESS_ERROR_FALLBACK);
+  assert.equal(fallback.props["aria-live"], "polite");
+});
+
+test("a failed panel leaves surrounding Introducers administration rendered and usable", () => {
+  const tree = renderExpectedPanelFailure(
+    React.createElement(
+      "main",
+      null,
+      React.createElement(
+        PartnerSuccessErrorBoundary,
+        null,
+        React.createElement(IntentionallyFailingPanel),
+      ),
+      React.createElement("button", { id: "existing-admin-control", type: "button" }, "Mark commission paid"),
+    ),
+  );
+  assert.equal(tree.root.findByProps({ role: "alert" }).children.join(""), PARTNER_SUCCESS_ERROR_FALLBACK);
+  const adminControl = tree.root.findByProps({ id: "existing-admin-control" });
+  assert.equal(adminControl.children[0], "Mark commission paid");
+  assert.equal(adminControl.props.disabled, undefined);
 });
