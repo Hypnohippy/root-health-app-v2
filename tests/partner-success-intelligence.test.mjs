@@ -2,6 +2,8 @@ import test from "node:test";
 import React from "react";
 import TestRenderer from "react-test-renderer";
 import PartnerSuccessErrorBoundary, { PARTNER_SUCCESS_ERROR_FALLBACK } from "../components/PartnerSuccessErrorBoundary.js";
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
@@ -138,7 +140,9 @@ function renderExpectedPanelFailure(element) {
   const originalError = console.error;
   console.error = () => {};
   try {
-    return TestRenderer.create(element);
+    let renderer;
+    TestRenderer.act(() => { renderer = TestRenderer.create(element); });
+    return renderer;
   } finally {
     console.error = originalError;
   }
@@ -149,13 +153,16 @@ function IntentionallyFailingPanel() {
 }
 
 test("the local boundary renders healthy panel content normally", () => {
-  const tree = TestRenderer.create(
-    React.createElement(
-      PartnerSuccessErrorBoundary,
-      null,
-      React.createElement("section", { "aria-label": "Partner Success panel" }, "Synthetic panel content"),
-    ),
-  );
+  let tree;
+  TestRenderer.act(() => {
+    tree = TestRenderer.create(
+      React.createElement(
+        PartnerSuccessErrorBoundary,
+        null,
+        React.createElement("section", { "aria-label": "Partner Success panel" }, "Synthetic panel content"),
+      ),
+    );
+  });
   assert.equal(tree.root.findByProps({ "aria-label": "Partner Success panel" }).children[0], "Synthetic panel content");
 });
 
