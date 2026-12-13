@@ -9,6 +9,8 @@ import {
 import { supabase } from "../../../lib/supabase";
 import { introducerTypes, supportsMarket } from "../../../lib/introducerMarkets";
 import IntroducerGoogleAgreement from "../../../components/IntroducerGoogleAgreement";
+import PartnerSuccessIntelligence from "../../../components/PartnerSuccessIntelligence";
+import PartnerSuccessErrorBoundary from "../../../components/PartnerSuccessErrorBoundary";
 
 const EMPTY_FORM = {
   introducerMarket: "corporate",
@@ -75,6 +77,7 @@ export default function IntroducerAdminPage() {
     loading,
     setLoading,
   ] = useState(true);
+  const [adminVerified, setAdminVerified] = useState(false);
 
   const [
     saving,
@@ -629,6 +632,7 @@ async function markCommissionPaid(
 
   async function loadIntroducers() {
     setLoading(true);
+    setAdminVerified(false);
     setError("");
 
     try {
@@ -678,6 +682,7 @@ async function markCommissionPaid(
         result.introducers ||
         []
       );
+      setAdminVerified(true);
 
       setLoading(false);
     } catch (loadError) {
@@ -1610,6 +1615,12 @@ async function markCommissionPaid(
           <div style={styles.success}>
             {message}
           </div>
+        ) : null}
+
+        {adminVerified ? (
+          <PartnerSuccessErrorBoundary>
+            <PartnerSuccessIntelligence />
+          </PartnerSuccessErrorBoundary>
         ) : null}
 
         {totals.dueCount > 0 ? (

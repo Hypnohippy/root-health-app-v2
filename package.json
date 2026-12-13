@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test:partner-success": "node --experimental-default-type=module --test tests/partner-success-intelligence.test.mjs",
     "test:google-agreements": "node --experimental-default-type=module --test tests/introducer-google-agreements.test.mjs tests/introducer-google-agreements-ui.test.mjs tests/introducer-direct-acceptance.test.mjs",
     "test:referrals": "node --experimental-default-type=module --test tests/personal-referrals.test.mjs",
     "dev": "next dev",
@@ -20,7 +21,8 @@
     "test:hr-coach-security": "node --experimental-default-type=module --test tests/hr-coach-security.test.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8"
+    "@electric-sql/pglite": "^0.5.8",
+    "react-test-renderer": "18.2.0"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",
