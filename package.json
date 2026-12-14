@@ -18,7 +18,9 @@
     "test:personal-integration-5a": "node --experimental-default-type=module --test tests/personal-integration-pass-5a.test.mjs",
     "test:personal-integration-5b": "node --experimental-default-type=module --test tests/personal-integration-pass-5b.test.mjs",
     "test:personal-investigations": "node --experimental-default-type=module --test tests/personal-investigation-continuity.test.mjs",
-    "test:hr-coach-security": "node --experimental-default-type=module --test tests/hr-coach-security.test.mjs"
+    "test:hr-coach-security": "node --experimental-default-type=module --test tests/hr-coach-security.test.mjs",
+    "test:root-coach-security": "node --experimental-default-type=module --test tests/root-coach-request-security.test.mjs",
+    "test:production-rls-containment": "node --experimental-default-type=module --test tests/production-rls-containment-db.test.mjs tests/hr-coach-security.test.mjs tests/root-coach-request-security.test.mjs tests/organisation-reporting-security.test.mjs tests/organisation-context-phase-3c.test.mjs tests/workforce-invitations-phase-3b.test.mjs tests/workforce-invitations-ui.test.mjs tests/organisation-structure-people.test.mjs tests/organisation-people-phase-3a.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

@@ -8,6 +8,7 @@ import { withWorkforceContext } from "../../lib/organisationWorkforceContext";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
 import { supabase } from "../../lib/supabase";
+import { loadAuthorisedOrganisationReport } from "../../lib/authorisedOrganisationReporting.js";
 
 export default function PresentationSupportPage() {
   const [recommendation, setRecommendation] = useState(null);
@@ -31,37 +32,8 @@ export default function PresentationSupportPage() {
 
 
         const orgId = membership.organisation_id;
-        const [{ data: org, error: orgError },
-          { data: members, error: membersError },
-          { data: assessments, error: assessmentsError },
-          { data: mindEntries, error: mindError },
-          { data: journalEntries, error: journalError },
-          { data: voiceSessions, error: voiceError },
-          reviewsResult] = await Promise.all([
-          supabase.from("organisations").select("*").eq("id", orgId).maybeSingle(),
-          supabase.from("organisation_members").select("*").eq("organisation_id", orgId),
-          supabase.from("wellbeing_assessments")
-            .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-            .eq("organisation_id", orgId).order("created_at", { ascending: true }),
-          supabase.from("mind_entries").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
-          supabase.from("journal_entries").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
-          supabase.from("voice_sessions").select("id, organisation_id, profile_key, created_at").eq("organisation_id", orgId).limit(200),
-          latestOrganisationReviews(supabase, orgId),
-        ]);
-        if (orgError || !org || membersError || assessmentsError || mindError ||
-            journalError || voiceError || reviewsResult.error) {
-          throw new Error("Root could not verify the current workforce recommendation. Please try again.");
-        }
-        const organisation = await withWorkforceContext(supabase, org);
-        const snapshot = buildOrganisationSnapshot({
-          organisation,
-          members: members || [],
-          assessments: assessments || [],
-          mindEntries: mindEntries || [],
-          journalEntries: journalEntries || [],
-          voiceSessions: voiceSessions || [],
-          organisationReviews: reviewsResult.data || [],
-        });
+        const report = await loadAuthorisedOrganisationReport(orgId);
+        const snapshot = report.snapshot;
         if (!snapshot?.initiative?.key || !snapshot.initiative.workshopTitle) {
           throw new Error("Root has not established a workshop recommendation yet.");
         }
@@ -70,7 +42,7 @@ export default function PresentationSupportPage() {
           // from the active organisation and show the CURRENT recommendation.
           setRecommendation(snapshot.initiative);
           setPriorityFocus(snapshot.priorityFocus || []);
-          setOrganisationName(org.name || "");
+          setOrganisationName(snapshot.organisation?.name || "");
         }
       } catch (error) {
         if (active) setRecommendationError(error?.message || "Recommendation unavailable.");

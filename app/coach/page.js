@@ -509,9 +509,16 @@ if (!previousUserMessage) {
         setVoiceState("ready");
         return;
       }
+      const { data: rootCoachSessionData } = await supabase.auth.getSession();
+      const rootCoachAccessToken = rootCoachSessionData?.session?.access_token || "";
       const res = await fetch("/api/root-coach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(rootCoachAccessToken
+            ? { Authorization: `Bearer ${rootCoachAccessToken}` }
+            : {}),
+        },
         body: JSON.stringify({
   profileKey,
   userName: name,

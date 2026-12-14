@@ -148,7 +148,18 @@ test("the reasoning route ignores browser evidence and loads authorised evidence
   const source = await readFile(new URL("../app/api/organisation-coach/route.js", import.meta.url), "utf8");
   assert.match(source, /requireHRCoachOrganisationAccess/);
   assert.match(source, /loadAuthorisedHRCoachEvidence/);
+  assert.match(source, /createHRCoachEvidenceClient/);
+  assert.ok(source.indexOf("await requireHRCoachOrganisationAccess") < source.indexOf("await createHRCoachEvidenceClient"));
   assert.doesNotMatch(source, /const \{[\s\S]{0,300}organisation,[\s\S]{0,300}members,[\s\S]{0,300}= body/);
+});
+
+test("intervention review computes protected evidence server-side after authorization", async () => {
+  const source = await readFile(new URL("../app/api/organisation/intervention-reviews/route.js", import.meta.url), "utf8");
+  assert.match(source, /requireHRCoachOrganisationAccess/);
+  assert.match(source, /const reportingDb=await createHRCoachEvidenceClient\(\)/);
+  assert.ok(source.indexOf("await requireHRCoachOrganisationAccess") < source.indexOf("await createHRCoachEvidenceClient"));
+  assert.match(source, /evaluateInterventionOutcome/);
+  assert.match(source, /Cache-Control.*no-store/);
 });
 
 test("Voice authorisation occurs before requesting an OpenAI client secret", async () => {

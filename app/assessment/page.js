@@ -207,60 +207,40 @@ if (activeExperience === "workplace") {
  * Every later assessment becomes a check-in.
  */
 
-let baselineQuery = supabase
-  .from("wellbeing_assessments")
-  .select("id")
-  .eq("profile_key", profileKey)
-  .eq("assessment_type", "baseline");
-
+let assessmentType = null;
+let error = null;
 if (organisationId) {
-  baselineQuery = baselineQuery.eq(
-    "organisation_id",
-    organisationId
-  );
+  const { data: submission, error: submissionError } = await supabase.rpc("submit_workplace_assessment", {
+    p_profile_key: profileKey,
+    p_organisation_id: organisationId,
+    p_scores: scores,
+    p_notes: notes.trim(),
+  });
+  error = submissionError;
+  assessmentType = submission?.assessment_type || null;
 } else {
-  baselineQuery = baselineQuery.is(
-    "organisation_id",
-    null
-  );
+  const { data: existingBaselines, error: baselineLookupError } = await supabase
+    .from("wellbeing_assessments")
+    .select("id")
+    .eq("profile_key", profileKey)
+    .eq("assessment_type", "baseline")
+    .is("organisation_id", null)
+    .limit(1);
+  if (baselineLookupError) {
+    alert("Root could not confirm whether this is your first assessment. Please try again.");
+    setSaving(false);
+    return;
+  }
+  assessmentType = existingBaselines?.length ? "checkin" : "baseline";
+  const result = await supabase.from("wellbeing_assessments").insert([{
+    profile_key: profileKey,
+    organisation_id: null,
+    assessment_type: assessmentType,
+    ...scores,
+    notes: notes.trim(),
+  }]);
+  error = result.error;
 }
-
-const {
-  data: existingBaselines,
-  error: baselineLookupError,
-} = await baselineQuery.limit(1);
-
-if (baselineLookupError) {
-  console.error(
-    "BASELINE LOOKUP ERROR:",
-    baselineLookupError
-  );
-
-  alert(
-    "Root could not confirm whether this is your first assessment. Please try again."
-  );
-
-  setSaving(false);
-  return;
-}
-
-const assessmentType =
-  Array.isArray(existingBaselines) &&
-  existingBaselines.length > 0
-    ? "checkin"
-    : "baseline";
-
-const { error } = await supabase
-  .from("wellbeing_assessments")
-  .insert([
-    {
-      profile_key: profileKey,
-      organisation_id: organisationId,
-      assessment_type: assessmentType,
-      ...scores,
-      notes: notes.trim(),
-    },
-  ]);
   
     if (error) {
   console.error("ASSESSMENT SAVE ERROR:", error);
@@ -272,32 +252,6 @@ const { error } = await supabase
 
   setSaving(false);
   return;
-}
-
-/*
- * The assessment has now been saved successfully.
- *
- * IMPORTANT:
- * Use the same profileKey that was used for the assessment.
- * Do not re-read it from localStorage here because Workplace
- * employees may have a different personal/workplace identity.
- */
-
-const {
-  error: baselineError,
-} = await supabase
-  .from("organisation_members")
-  .update({
-    baseline_completed_at: new Date().toISOString(),
-  })
-  .eq("profile_key", profileKey)
-  .is("baseline_completed_at", null);
-
-if (baselineError) {
-  console.error(
-    "BASELINE COMPLETION ERROR:",
-    baselineError
-  );
 }
 
 setSaved(true);

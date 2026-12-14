@@ -9,6 +9,7 @@ import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
 import { buildLaunchMaterial } from "../../lib/rootLaunchMaterialEngine";
+import { loadAuthorisedOrganisationReport } from "../../lib/authorisedOrganisationReporting.js";
 
 const MATERIALS = [
   {
@@ -103,90 +104,9 @@ export default function LaunchKitPage() {
 
       const organisationId = membership.organisation_id;
 
-      const [
-        organisationResult,
-        membersResult,
-        assessmentsResult,
-        mindResult,
-        journalResult,
-        voiceResult,
-      ] = await Promise.all([
-        supabase
-          .from("organisations")
-          .select("*")
-          .eq("id", organisationId)
-          .maybeSingle(),
-
-        supabase
-          .from("organisation_members")
-          .select("*")
-          .eq("organisation_id", organisationId),
-
-        supabase
-          .from("wellbeing_assessments")
-          .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-          .eq("organisation_id", organisationId)
-          .order("created_at", { ascending: true }),
-
-        supabase
-          .from("mind_entries")
-          .select("id, organisation_id, profile_key, created_at")
-          .eq("organisation_id", organisationId)
-          .order("created_at", { ascending: false })
-          .limit(200),
-
-        supabase
-          .from("journal_entries")
-          .select("id, organisation_id, profile_key, created_at")
-          .eq("organisation_id", organisationId)
-          .order("created_at", { ascending: false })
-          .limit(200),
-
-        supabase
-          .from("voice_sessions")
-          .select("id, organisation_id, profile_key, created_at")
-          .eq("organisation_id", organisationId)
-          .order("created_at", { ascending: false })
-          .limit(200),
-      ]);
-
-      if (organisationResult.error) {
-        throw organisationResult.error;
-      }
-
-      const loadedOrganisation =
-        await withWorkforceContext(supabase, organisationResult.data);
-      const { data: organisationReviews, error: reviewError } = await latestOrganisationReviews(supabase, organisationId);
-      if (reviewError) throw reviewError;
-
-      const organisationSnapshot =
-        buildOrganisationSnapshot({
-          organisationReviews: organisationReviews || [],
-          organisation: loadedOrganisation,
-
-          members: Array.isArray(membersResult.data)
-            ? membersResult.data
-            : [],
-
-          assessments: Array.isArray(assessmentsResult.data)
-            ? assessmentsResult.data
-            : [],
-
-          mindEntries: Array.isArray(mindResult.data)
-            ? mindResult.data
-            : [],
-
-          journalEntries: Array.isArray(journalResult.data)
-            ? journalResult.data
-            : [],
-
-          voiceSessions: Array.isArray(voiceResult.data)
-            ? voiceResult.data
-            : [],
-        });
-
-      setOrganisation(loadedOrganisation);
-      setSnapshot(organisationSnapshot);
+      const report = await loadAuthorisedOrganisationReport(organisationId);
+      setOrganisation(report.snapshot.organisation);
+      setSnapshot(report.snapshot);
       setLastRefreshedAt(new Date().toISOString());
     } catch (error) {
       console.error("Launch Kit load error:", error);

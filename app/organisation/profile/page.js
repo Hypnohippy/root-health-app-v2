@@ -431,54 +431,12 @@ if (existingMembershipError) {
   return;
 }
 
-const protectedRole =
-  existingMembership?.role === "organisation_admin" ||
-  existingMembership?.role === "hr_admin"
-    ? existingMembership.role
-    : "employee";
-    const {
-      error: memberError,
-    } =
-      await supabase
-        .from(
-          "organisation_members"
-        )
-        .upsert(
-          {
-            organisation_id:
-              organisation.organisation_id,
-
-            user_id:
-              user.id,
-
-            profile_key:
-              membershipProfileKey,
-
-            email:
-              authenticatedEmail,
-
-            name:
-              name.trim(),
-
-            department:
-              department.trim(),
-
-            organisation_unit_id:
-            organisationUnitId === "__unsure__"
-            ? null
-            : organisationUnitId,
-            role:
-            protectedRole,
-
-            activated_at:
-              new Date()
-                .toISOString(),
-          },
-          {
-            onConflict:
-              "organisation_id,profile_key",
-          }
-        );
+    const { error: memberError } = await supabase.rpc("update_workforce_membership_profile", {
+      p_organisation_id: organisation.organisation_id,
+      p_name: name.trim(),
+      p_department: department.trim(),
+      p_organisation_unit_id: organisationUnitId === "__unsure__" ? null : organisationUnitId,
+    });
 
     if (memberError) {
       setError(

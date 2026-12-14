@@ -11,6 +11,7 @@ import { latestOrganisationReviews } from "../../lib/organisationLearningHistory
 import { requireHRMembership } from "../../lib/authGuard";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { loadAuthorisedOrganisationReport } from "../../lib/authorisedOrganisationReporting.js";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
@@ -349,6 +350,8 @@ function RootContextCard({ context }) {
   const [journalEntries, setJournalEntries] = useState([]);
   const [voiceSessions, setVoiceSessions] = useState([]);
   const [organisationReviews, setOrganisationReviews] = useState([]);
+  const [serverSnapshot, setServerSnapshot] = useState(null);
+  const [assessmentCount, setAssessmentCount] = useState(0);
   const [organisationContext, setOrganisationContext] = useState(null);
   const [evidenceStatus, setEvidenceStatus] = useState(null);
   const [voiceStatus, setVoiceStatus] = useState("idle");
@@ -440,61 +443,17 @@ function RootContextCard({ context }) {
 
     localStorage.setItem("root_profile_key_v1", membership.profile_key);
 
-    const { data: org, error: orgError } = await supabase
-      .from("organisations")
-      .select("*")
-      .eq("id", orgId)
-      .maybeSingle();
-
-    if (orgError || !org) {
-      setOrganisation(null);
-      setLoading(false);
-      return;
-    }
-
-    setOrganisation(await withWorkforceContext(supabase, org));
-
-    const { data: memberData } = await supabase
-      .from("organisation_members")
-      .select("*")
-      .eq("organisation_id", orgId);
-
-    const { data: assessmentData } = await supabase
-      .from("wellbeing_assessments")
-      .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-      .eq("organisation_id", orgId)
-      .order("created_at", { ascending: true });
-
-    const { data: mindData } = await supabase
-      .from("mind_entries")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .limit(200);
-
-    const { data: journalData } = await supabase
-      .from("journal_entries")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .limit(200);
-
-    const { data: voiceData } = await supabase
-      .from("voice_sessions")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .limit(200);
-      
-      const { data: organisationReviewData } = await latestOrganisationReviews(supabase, orgId);
-
-    setMembers(Array.isArray(memberData) ? memberData : []);
-    setAssessments(Array.isArray(assessmentData) ? assessmentData : []);
-    setMindEntries(Array.isArray(mindData) ? mindData : []);
-    setJournalEntries(Array.isArray(journalData) ? journalData : []);
-    setVoiceSessions(Array.isArray(voiceData) ? voiceData : []);
-    setOrganisationReviews(
-  Array.isArray(organisationReviewData)
-    ? organisationReviewData
-    : []
-);
+    const report = await loadAuthorisedOrganisationReport(orgId);
+    setServerSnapshot(report.snapshot);
+    setOrganisation(report.snapshot.organisation);
+    setOrganisationContext(report.snapshot.organisation?.workforceContext || null);
+    setAssessmentCount(report.assessmentCount || 0);
+    setAssessments(report.assessments || []);
+    setMembers([]);
+    setMindEntries([]);
+    setJournalEntries([]);
+    setVoiceSessions([]);
+    setOrganisationReviews(report.snapshot.organisationLearning?.latestReview ? [report.snapshot.organisationLearning.latestReview] : []);
 
     setLoading(false);
   }
@@ -939,14 +898,9 @@ function stopVoiceConversation() {
   setVoiceError("");
 }
 
-  const activated = members.filter((member) => member.activated_at).length;
-
-  const baselineCompleted = members.filter(
-    (member) => member.baseline_completed_at
-  ).length;
-
-  const supportInteractions =
-    mindEntries.length + journalEntries.length + voiceSessions.length;
+  const activated = serverSnapshot?.activated || 0;
+  const baselineCompleted = serverSnapshot?.baselineCompleted || 0;
+  const supportInteractions = serverSnapshot?.supportInteractions;
 
   const concernMetrics = [
     {
@@ -975,15 +929,9 @@ function stopVoiceConversation() {
     },
   ]
     .map((metric) => {
-      const validScores = assessments
-        .map((assessment) => Number(assessment?.[metric.field]))
-        .filter((score) => Number.isFinite(score));
-
-      const average =
-        validScores.length > 0
-          ? validScores.reduce((total, score) => total + score, 0) /
-            validScores.length
-          : null;
+      const releasedMetric = serverSnapshot?.metricResults?.find((item) => item.key === metric.field);
+      const average = releasedMetric?.current ?? null;
+      const validScores = average === null ? [] : [average];
 
       return {
         ...metric,
@@ -998,14 +946,14 @@ function stopVoiceConversation() {
   const secondaryConcern = concernMetrics[1] || null;
 
   const baselineParticipation =
-    members.length > 0
-      ? Math.round((baselineCompleted / members.length) * 100)
+    serverSnapshot?.invited > 0
+      ? Math.round((baselineCompleted / serverSnapshot.invited) * 100)
       : 0;
 
   const evidenceStage =
-  assessments.length >= 20
+  assessmentCount >= 20
     ? "Established"
-    : assessments.length >= 8
+    : assessmentCount >= 8
     ? "Developing"
     : "Early Stage";
 
@@ -1081,7 +1029,7 @@ function stopVoiceConversation() {
               <div style={styles.snapshotGrid}>
                 <div style={styles.snapshotCard}>
                  <span>Programme members</span>
-                 <strong>{members.length}</strong>
+                 <strong>{serverSnapshot?.invited || 0}</strong>
                </div>
 
                 <div style={styles.snapshotCard}>
@@ -1096,7 +1044,7 @@ function stopVoiceConversation() {
 
                 <div style={styles.snapshotCard}>
                   <span>Assessments</span>
-                  <strong>{assessments.length}</strong>
+                  <strong>{assessmentCount}</strong>
                 </div>
 
                 <div style={styles.snapshotCard}>
@@ -1187,7 +1135,7 @@ function stopVoiceConversation() {
                     </strong>
 
                   <p style={styles.focusText}>
-                    {baselineCompleted} of {members.length} recorded programme members
+                    {baselineCompleted} of {serverSnapshot?.invited || 0} recorded programme members
                      have completed a baseline.
                   </p>
                   </div>

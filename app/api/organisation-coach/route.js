@@ -22,6 +22,7 @@ import {
 
 import {
   hrCoachAccessResponse,
+  createHRCoachEvidenceClient,
   loadAuthorisedHRCoachEvidence,
   requireHRCoachOrganisationAccess,
 } from "../../../lib/hrCoachServerAuth";
@@ -550,6 +551,8 @@ export async function POST(request) {
       return hrCoachAccessResponse(accessError);
     }
 
+    const evidenceClient = await createHRCoachEvidenceClient();
+
     const {
       organisation,
       organisationContext: sharedOrganisationContext,
@@ -560,7 +563,7 @@ export async function POST(request) {
       voiceSessions,
       organisationReviews,
     } = await loadAuthorisedHRCoachEvidence({
-      supabase: authorised.supabase,
+      supabase: evidenceClient,
       organisationId: authorised.organisationId,
       buildSharedContext: buildSharedOrganisationContext,
     });

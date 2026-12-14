@@ -9,7 +9,7 @@ const page = new URL("../app/organisation-structure/page.js", import.meta.url);
 const join = new URL("../app/organisation/join/page.js", import.meta.url);
 
 test("Phase 3B migration provides expiring, replay-safe employee invitations", async () => {
-  const sql = await readFile(migration, "utf8");
+  const sql = (await readFile(migration, "utf8")).replace(/\r\n/g, "\n");
   assert.match(sql, /organisation_employee_invites/);
   assert.match(sql, /token_hash text not null unique/);
   assert.match(sql, /expires_at <= now\(\)/);
@@ -65,7 +65,7 @@ test("Phase 3A migration remains separate and unchanged by invitation migration"
 });
 
 test("delivery RPC execution is restricted to service_role while client RPC grants remain authenticated", async () => {
-  const sql = await readFile(migration, "utf8");
+  const sql = (await readFile(migration, "utf8")).replace(/\r\n/g, "\n");
   for (const signature of ["claim_workforce_invitation(uuid,uuid,uuid,uuid,text)", "finish_workforce_invitation(uuid,uuid,text,text,text)"]) {
     assert.ok(sql.includes(`revoke all on function public.${signature} from public, anon, authenticated;`));
     const grants = sql.split("\n").filter((line) => line.startsWith(`grant execute on function public.${signature} `));

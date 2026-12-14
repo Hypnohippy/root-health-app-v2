@@ -1632,6 +1632,12 @@ const reflection = useMemo(
   }
   
     async function createOrganisationAndFirstReview() {
+  if (!secureSetupToken) {
+    setErrorMessage("Use your approved, single-use Workplace setup invitation to create the organisation. If it has expired, ask Root to issue a replacement.");
+    setSaving(false);
+    return;
+  }
+
   setSaving(true);
   setErrorMessage("");
   setMessage("");

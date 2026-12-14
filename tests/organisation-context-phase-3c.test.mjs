@@ -181,10 +181,11 @@ test("launch materials describe invitation delivery separately from recorded wor
   assert.doesNotMatch(text, /5 employees invited/);
 });
 
-test("all six review consumers use the shared loader; no raw wellbeing logging", async () => {
-  for (const file of ["lib/hrCoachServerAuth.js", "lib/rootOrganisationContext.js", "app/hr-coach/page.js", "app/org-insights/page.js", "app/founder/companion/page.js", "app/organisation-learning/page.js", "app/executive-review/page.js", "app/launch-kit/page.js"]) {
+test("employer reporting consumers use the authenticated aggregate boundary", async () => {
+  for (const file of ["app/hr-coach/page.js", "app/org-insights/page.js", "app/founder/companion/page.js", "app/executive-review/page.js", "app/launch-kit/page.js", "app/presentation-support/page.js"]) {
     const source = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
-    assert.match(source, /latestOrganisationReviews\(supabase,/);
+    assert.match(source, /loadAuthorisedOrganisationReport|api\/organisation\/reporting/);
+    assert.doesNotMatch(source, /from\("(?:wellbeing_assessments|mind_entries|journal_entries|voice_sessions)"\)/);
     assert.doesNotMatch(source, /console.log\([^\n]*assessment/i);
   }
 });

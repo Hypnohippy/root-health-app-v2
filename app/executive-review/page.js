@@ -9,6 +9,7 @@ import { getRootIdentity } from "../../lib/rootIdentity";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
+import { loadAuthorisedOrganisationReport } from "../../lib/authorisedOrganisationReporting.js";
 
 function average(items, key) {
   const values = items
@@ -666,6 +667,8 @@ export default function ExecutiveReviewPage() {
   const [journalEntries, setJournalEntries] = useState([]);
   const [voiceSessions, setVoiceSessions] = useState([]);
   const [members, setMembers] = useState([]);
+  const [serverSnapshot, setServerSnapshot] = useState(null);
+  const [assessmentCount, setAssessmentCount] = useState(0);
 
   useEffect(() => {
     loadData();
@@ -738,11 +741,6 @@ localStorage.setItem(
 
 const orgId = membership.organisation_id;
 
-const { data: org } = await supabase
-  .from("organisations")
-  .select("*")
-  .eq("id", orgId)
-  .single();
     if (!orgId) {
   setOrganisation(null);
   setAssessments([]);
@@ -754,53 +752,16 @@ const { data: org } = await supabase
   return;
 }
 
-    const orgFilter = orgId
-      ? `organisation_id.eq.${orgId},organisation_id.is.null`
-      : "organisation_id.is.null";
-
-   const { data: assessmentData } = await supabase
-  .from("wellbeing_assessments")
-  .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: true });
-
-const { data: mindData } = await supabase
-  .from("mind_entries")
-  .select("id, organisation_id, profile_key, created_at")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: false })
-  .limit(200);
-
-const { data: journalData } = await supabase
-  .from("journal_entries")
-  .select("id, organisation_id, profile_key, created_at")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: false })
-  .limit(200);
-
-const { data: voiceData } = await supabase
-  .from("voice_sessions")
-  .select("id, organisation_id, profile_key, created_at")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: false })
-  .limit(200);
-
-const { data: memberData } = await supabase
-  .from("organisation_members")
-  .select("*")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: false });
-
-  
-    setOrganisation(await withOrganisationActionContext(supabase, await withWorkforceContext(supabase, org)));
-    const { data: reviews, error: reviewError } = await latestOrganisationReviews(supabase, orgId);
-    if (reviewError) throw reviewError;
-    setOrganisationReviews(reviews || []);
-    setAssessments(Array.isArray(assessmentData) ? assessmentData : []);
-    setMindEntries(Array.isArray(mindData) ? mindData : []);
-    setJournalEntries(Array.isArray(journalData) ? journalData : []);
-    setVoiceSessions(Array.isArray(voiceData) ? voiceData : []);
-    setMembers(Array.isArray(memberData) ? memberData : []);
+    const report = await loadAuthorisedOrganisationReport(orgId);
+    setServerSnapshot(report.snapshot);
+    setOrganisation(report.snapshot.organisation);
+    setAssessmentCount(report.assessmentCount || 0);
+    setAssessments(report.assessments || []);
+    setMindEntries([]);
+    setJournalEntries([]);
+    setVoiceSessions([]);
+    setMembers([]);
+    setOrganisationReviews(report.snapshot.organisationLearning?.latestReview ? [report.snapshot.organisationLearning.latestReview] : []);
 
     setLoading(false);
   };
@@ -809,7 +770,7 @@ const { data: memberData } = await supabase
   return <main style={styles.page}>Loading executive review...</main>;
 }
 
-const snapshot = buildOrganisationSnapshot({
+const snapshot = serverSnapshot || buildOrganisationSnapshot({
   organisationReviews,
   organisation,
   members,
@@ -1564,8 +1525,8 @@ return (
         </div>
 
         <p>
-          Based on {assessments.length} assessment
-          {assessments.length === 1 ? "" : "s"},{" "}
+          Based on {assessmentCount} assessment
+          {assessmentCount === 1 ? "" : "s"},{" "}
           {supportInteractions} support interaction
           {supportInteractions === 1 ? "" : "s"} and {activated} activated
           employee{activated === 1 ? "" : "s"}.

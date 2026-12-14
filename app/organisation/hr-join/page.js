@@ -126,36 +126,31 @@ export default function OrganisationHRJoinPage() {
     setLoading(true);
     setError("");
 
-    const { data, error: inviteError } =
-      await supabase
-        .from("organisation_hr_invites")
-        .select(
-  `
-    id,
-    organisation_id,
-    organisation_unit_id,
-    email,
-    role,
-    token,
-    status,
-    expires_at,
+    const { data: preview, error: inviteError } = await supabase
+      .rpc("get_hr_invitation_preview", { invite_token: token })
+      .maybeSingle();
 
-    organisation_units (
-      id,
-      name,
-      unit_type,
-      parent_unit_id
-    ),
-
-    organisations (
-      id,
-      name,
-      organisation_code
-    )
-  `
-)
-        .eq("token", token)
-        .maybeSingle();
+    const data = preview ? {
+      id: preview.id,
+      organisation_id: preview.organisation_id,
+      organisation_unit_id: preview.organisation_unit_id,
+      email: preview.email,
+      role: preview.role,
+      token: preview.token,
+      status: preview.status,
+      expires_at: preview.expires_at,
+      organisation_units: preview.organisation_unit_id ? {
+        id: preview.organisation_unit_id,
+        name: preview.organisation_unit_name,
+        unit_type: preview.organisation_unit_type,
+        parent_unit_id: preview.parent_unit_id,
+      } : null,
+      organisations: {
+        id: preview.organisation_id,
+        name: preview.organisation_name,
+        organisation_code: preview.organisation_code,
+      },
+    } : null;
 
     if (inviteError || !data) {
       setError(
@@ -377,162 +372,12 @@ setAuthLoading(false);
       return;
     }
 
-    const { data: existingMembership } =
-      await supabase
-        .from("organisation_members")
-        .select(
-          `
-            id,
-            organisation_id,
-            user_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .eq("user_id", user.id)
-        .eq(
-          "organisation_id",
-          invite.organisation_id
-        )
-        .maybeSingle();
-
-    let membership = existingMembership;
-
-    if (!membership) {
-      const profileKey = crypto.randomUUID();
-
-      const {
-        data: createdMembership,
-        error: membershipError,
-      } = await supabase
-        .from("organisation_members")
-        .insert({
-          organisation_id:
-            invite.organisation_id,
-
-          user_id: user.id,
-
-          profile_key: profileKey,
-
-          email:
-            user.email ||
-            invite.email,
-
-          name:
-            user.user_metadata?.name ||
-            user.user_metadata?.full_name ||
-            "",
-
-          department:
-            invite.organisation_units?.name || "HR",
-
-          organisation_unit_id:
-            invite.organisation_unit_id,
-
-          role: "hr_admin",
-          invited_at:
-            new Date().toISOString(),
-
-          activated_at:
-            new Date().toISOString(),
-
-          created_at:
-            new Date().toISOString(),
-        })
-        .select(
-          `
-            id,
-            organisation_id,
-            user_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .single();
-
-      if (
-        membershipError ||
-        !createdMembership
-      ) {
-        setError(
-          membershipError?.message ||
-            "Root could not create HR access."
-        );
-        setAccepting(false);
-        return;
-      }
-
-      membership = createdMembership;
-    } else if (
-      membership.role === "employee"
-    ) {
-      const {
-        data: updatedMembership,
-        error: updateError,
-      } = await supabase
-        .from("organisation_members")
-        .update({
-          role: "hr_admin",
-          department:
-       invite.organisation_units?.name ||
-       membership.department ||
-         "HR",
-
-          organisation_unit_id:
-       invite.organisation_unit_id,
-          activated_at:
-            new Date().toISOString(),
-        })
-        .eq("id", membership.id)
-        .select(
-          `
-            id,
-            organisation_id,
-            user_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .single();
-
-      if (
-        updateError ||
-        !updatedMembership
-      ) {
-        setError(
-          updateError?.message ||
-            "Root could not activate HR access."
-        );
-        setAccepting(false);
-        return;
-      }
-
-      membership = updatedMembership;
-    }
-
-    const { error: inviteUpdateError } =
-      await supabase
-        .from("organisation_hr_invites")
-        .update({
-          status: "accepted",
-          accepted_at:
-            new Date().toISOString(),
-        })
-        .eq("id", invite.id);
-
-    if (inviteUpdateError) {
-      setError(
-        "HR access was created, but Root could not close the invitation."
-      );
+    const { data: accepted, error: acceptError } = await supabase.rpc("accept_hr_invitation", {
+      p_token: invite.token,
+    });
+    const membership = accepted?.membership;
+    if (acceptError || !membership) {
+      setError(acceptError?.message || "Root could not verify and accept this HR invitation.");
       setAccepting(false);
       return;
     }
