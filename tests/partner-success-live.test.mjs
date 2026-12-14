@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   createPartnerSuccessLiveResponse,
   partnerSuccessLiveReportingEnabled,
@@ -80,4 +81,11 @@ test("Partner Success assertions are short-lived and cannot be confused with onb
   assert.equal(verifyPartnerSuccessAssertion(token, "different-secret-that-is-long-enough-to-test", NOW.getTime()), null);
   assert.equal(verifyOnboardingAssertion(token, secret, NOW.getTime()), null);
   assert.throws(() => signPartnerSuccessAssertion({ action: "prepare", requestId: INTRO }, secret, NOW.getTime()));
+});
+
+test("live V2 summary returns campaign statuses and dates without campaign labels or employer names", async () => {
+  const source = await readFile(new URL("../lib/partnerSuccessLive.server.js", import.meta.url), "utf8");
+  assert.match(source, /select\("status,starts_at,ends_at,created_at"\)/);
+  assert.match(source, /campaignsByStatus/);
+  assert.doesNotMatch(source, /campaign_name|organisation_name|contact_email|commission_amount/);
 });
