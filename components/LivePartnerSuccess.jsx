@@ -204,7 +204,8 @@ export default function LivePartnerSuccess({ introducers = [] }) {
             <p>Payment status counts: {Object.entries(summary.referrals?.applicationsByPaymentStatus || {}).map(([key, value]) => key + ": " + value).join(" · ") || "none recorded"}</p>
             <p>Commission status counts: {Object.entries(summary.referrals?.commissionsByStatus || {}).map(([key, value]) => key + ": " + value).join(" · ") || "none recorded"}</p>
             <p>Personal referral attribution records: {summary.referrals?.personalReferralAttributions ?? 0}</p>
-            <ul>{summary.campaigns?.length ? summary.campaigns.map((item) => <li key={item.id}>{item.name} · {item.status} · created {dateLabel(item.createdAt)}</li>) : <li>No campaigns recorded.</li>}</ul>
+            <p>Campaign status counts: {Object.entries(summary.campaignsByStatus || {}).map(([key, value]) => key + ": " + value).join(" · ") || "none recorded"}</p>
+            <ul>{summary.campaigns?.length ? summary.campaigns.map((item, index) => <li key={index}>{item.status} · created {dateLabel(item.createdAt)}</li>) : <li>No campaigns recorded.</li>}</ul>
             <small>{summary.limitations?.join(" ")}</small>
           </section>
           <section className="psi-card"><h4>Private relationship history</h4>

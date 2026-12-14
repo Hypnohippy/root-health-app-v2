@@ -20,6 +20,7 @@ const ENABLED_ENV = {
 
 function adminFixture(introducerId = INTRO) {
   const rows = [];
+  let actionReads = 0;
   const mapping = {
     introducer_id: introducerId, state: "activated", acceptance_id: ACTIVITY, accepted_at: "2026-12-01T00:00:00.000Z",
     preview_user_id: USER, preview_grant_id: GRANT, preview_grant_expires_at: "2027-01-01T00:00:00.000Z",
@@ -42,14 +43,14 @@ function adminFixture(introducerId = INTRO) {
           else if (state.table === "partner_success_relationship_action_events" && state.mode === "insert") {
             const saved = { id: "41fdc9dc-0603-4d20-aeca-f2443498b2a3", ...state.inserted, created_at: "2026-12-14T12:00:00.000Z" };
             rows.push(saved); data = saved;
-          } else if (state.table === "partner_success_relationship_action_events") data = rows.filter((row) => row.introducer_id === state.id);
+          } else if (state.table === "partner_success_relationship_action_events") { actionReads++; data = rows.filter((row) => row.introducer_id === state.id); }
           return Promise.resolve({ data, error: null }).then(resolve, reject);
         },
       };
       return builder;
     },
   };
-  return { rows, adminAccess: async () => ({ user: { id: "c04f720b-9a57-48af-a688-b9bc708cc2d9" }, db }) };
+  return { rows, get actionReads() { return actionReads; }, adminAccess: async () => ({ user: { id: "c04f720b-9a57-48af-a688-b9bc708cc2d9" }, db }) };
 }
 
 test("relationship actions fail closed before administrator or database access when disabled", async () => {
@@ -74,13 +75,25 @@ test("a Root action can read only the selected canonical partner record", async 
   const fixture = adminFixture();
   const response = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions?introducerId=" + INTRO), {
     env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+    demoSummary: async () => ({ readOnly: true, events: [] }),
   });
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).events, []);
   const other = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions?introducerId=" + ACTIVITY), {
     env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+    demoSummary: async () => ({ readOnly: true, events: [] }),
   });
   assert.equal(other.status, 409);
+});
+
+test("expired or revoked Demo mapping prevents relationship-action reads", async () => {
+  const fixture = adminFixture();
+  const response = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions?introducerId=" + INTRO), {
+    env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+    demoSummary: async () => { throw new Error("Demo grant no longer active"); },
+  });
+  assert.equal(response.status, 503);
+  assert.equal(fixture.actionReads, 0);
 });
 
 test("a support request is resolved only when the protected summary returns that exact event for the selected partner", async () => {
