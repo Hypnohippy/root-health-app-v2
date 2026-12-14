@@ -6,6 +6,8 @@ import { ROOT_COMMERCIAL_SUPABASE_REF, ROOT_COMMERCIAL_VERCEL_PROJECT_ID } from 
 
 const INTRO = "7c86365d-8021-4a2d-b763-2c25180e9a7e";
 const ACTIVITY = "e89cd4d5-8a0f-4d52-b4b5-42f74fac6a25";
+const USER = "2fb175ec-0ba0-4609-aa11-bc5b3462c646";
+const GRANT = "87e68a69-9fb1-45e8-8cd1-10599d55b11f";
 const ENABLED_ENV = {
   ROOT_PARTNER_SUCCESS_LIVE_ENABLED: "true",
   ROOT_PARTNER_SUCCESS_ACTIONS_ENABLED: "true",
@@ -15,6 +17,40 @@ const ENABLED_ENV = {
   ROOT_PRODUCTION_SUPABASE_PROJECT_REF: ROOT_COMMERCIAL_SUPABASE_REF,
   NEXT_PUBLIC_SUPABASE_URL: "https://" + ROOT_COMMERCIAL_SUPABASE_REF + ".supabase.co",
 };
+
+function adminFixture(introducerId = INTRO) {
+  const rows = [];
+  const mapping = {
+    introducer_id: introducerId, state: "activated", acceptance_id: ACTIVITY, accepted_at: "2026-12-01T00:00:00.000Z",
+    preview_user_id: USER, preview_grant_id: GRANT, preview_grant_expires_at: "2027-01-01T00:00:00.000Z",
+  };
+  const db = {
+    from(table) {
+      const state = { table, id: null, mode: "select", inserted: null, limit: null };
+      const builder = {
+        select() { return this; },
+        eq(field, value) { if (field === "id" || field === "introducer_id") state.id = value; return this; },
+        maybeSingle() { state.single = true; return this; },
+        order() { return this; },
+        limit(value) { state.limit = value; return this; },
+        insert(row) { state.mode = "insert"; state.inserted = row; return this; },
+        single() { state.single = true; return this; },
+        then(resolve, reject) {
+          let data = [];
+          if (state.table === "organisation_introducers") data = state.id === introducerId ? { id: introducerId } : null;
+          else if (state.table === "organisation_introducer_onboarding") data = state.id === introducerId ? mapping : null;
+          else if (state.table === "partner_success_relationship_action_events" && state.mode === "insert") {
+            const saved = { id: "41fdc9dc-0603-4d20-aeca-f2443498b2a3", ...state.inserted, created_at: "2026-12-14T12:00:00.000Z" };
+            rows.push(saved); data = saved;
+          } else if (state.table === "partner_success_relationship_action_events") data = rows.filter((row) => row.introducer_id === state.id);
+          return Promise.resolve({ data, error: null }).then(resolve, reject);
+        },
+      };
+      return builder;
+    },
+  };
+  return { rows, adminAccess: async () => ({ user: { id: "c04f720b-9a57-48af-a688-b9bc708cc2d9" }, db }) };
+}
 
 test("relationship actions fail closed before administrator or database access when disabled", async () => {
   let adminCalls = 0;
@@ -32,6 +68,50 @@ test("relationship actions retain Root administrator authorization", async () =>
   });
   assert.equal(response.status, 403);
   assert.equal(databaseCalls, 1);
+});
+
+test("a Root action can read only the selected canonical partner record", async () => {
+  const fixture = adminFixture();
+  const response = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions?introducerId=" + INTRO), {
+    env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).events, []);
+  const other = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions?introducerId=" + ACTIVITY), {
+    env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+  });
+  assert.equal(other.status, 409);
+});
+
+test("a support request is resolved only when the protected summary returns that exact event for the selected partner", async () => {
+  const fixture = adminFixture();
+  const badSource = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions", {
+    method: "POST", body: JSON.stringify({
+      introducerId: INTRO, eventType: "partner_request_resolved", sourceActivityId: ACTIVITY,
+      summary: "Reviewed the request", owner: "David", dueAt: null,
+    }),
+  }), {
+    env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+    demoSummary: async () => ({ events: [{ id: "1fd3aab0-fce8-42d6-9b26-bbe0c083e1a9", type: "support_requested" }] }),
+  });
+  assert.equal(badSource.status, 409);
+  assert.equal(fixture.rows.length, 0);
+  const goodSource = "1fd3aab0-fce8-42d6-9b26-bbe0c083e1a9";
+  const valid = await createPartnerSuccessActionsResponse(new Request("https://roothealth.app/api/admin/introducers/partner-success/actions", {
+    method: "POST", body: JSON.stringify({
+      introducerId: INTRO, eventType: "partner_request_resolved", sourceActivityId: goodSource,
+      summary: "Reviewed the request", owner: "David", dueAt: null,
+    }),
+  }), {
+    env: ENABLED_ENV, now: () => new Date("2026-12-14T12:00:00.000Z"), adminAccess: fixture.adminAccess,
+    demoSummary: async () => ({ events: [{ id: goodSource, type: "guidance_requested" }] }),
+  });
+  assert.equal(valid.status, 200);
+  const result = await valid.json();
+  assert.equal(fixture.rows.length, 1);
+  assert.equal(result.event.introducer_id, INTRO);
+  assert.equal(result.event.source_demo_activity_id, goodSource);
+  assert.equal(result.event.actor_id, "c04f720b-9a57-48af-a688-b9bc708cc2d9");
 });
 
 test("relationship action accepts a bounded Root follow-up with owner and due date", () => {
