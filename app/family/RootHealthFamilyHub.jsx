@@ -320,7 +320,95 @@ function AccountContent({ member }) {
   );
 }
 
-function ProfessionalLearningContent() {
+async function recordFamilyHubActivity(activity) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data?.session?.access_token) throw new Error("Your Hub session could not be verified.");
+  const response = await fetch("/api/family/activity", {
+    method: "POST",
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(activity),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Your activity could not be recorded.");
+  return result;
+}
+
+function FamilyHubActivityCapture({ enabled }) {
+  const [topicId, setTopicId] = useState("professional-topic-01");
+  const [formatId, setFormatId] = useState("self_guided");
+  const [category, setCategory] = useState("client_conversation");
+  const [requestText, setRequestText] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [status, setStatus] = useState("");
+
+  if (!enabled) return null;
+
+  async function submit(eventType, fields = {}) {
+    setStatus("Sending your choice to Root…");
+    try {
+      await recordFamilyHubActivity({ event_type: eventType, ...fields, confirmed: true });
+      setStatus("Thank you. Your choice was recorded for Root partner support.");
+      if (eventType === "support_requested") setRequestText("");
+      setConfirmed(false);
+    } catch (error) {
+      setStatus(error?.message || "Your choice could not be recorded. Please try again.");
+    }
+  }
+
+  return (
+    <section className="family-panel family-partner-activity" aria-labelledby="family-partner-activity-title">
+      <p className="family-eyebrow">Voluntary partner support</p>
+      <h2 id="family-partner-activity-title">Tell Root what would help</h2>
+      <p>Root records the professional topic you deliberately open, guidance or support you request, and learning formats you explicitly select. Root does not collect your five exercise answers, copied brief, clipboard contents, or employee information. Do not include employer, employee, health, or identifying details in a support request.</p>
+
+      <div className="family-partner-activity-controls">
+        <label>Professional subject
+          <select value={topicId} onChange={(event) => setTopicId(event.target.value)}>
+            {PROFESSIONAL_LEARNING_TOPICS.map((topic, index) => <option key={topic.title} value={`professional-topic-0${index + 1}`}>{topic.title}</option>)}
+          </select>
+        </label>
+        <button className="family-button" type="button" onClick={() => submit("guidance_requested", { topic_id: topicId })}>Request guidance on this subject</button>
+      </div>
+
+      <div className="family-partner-activity-controls">
+        <label>Learning format
+          <select value={formatId} onChange={(event) => setFormatId(event.target.value)}>
+            <option value="self_guided">Self-guided resource</option>
+            <option value="group_session">Group guidance session</option>
+            <option value="webinar">Webinar or live learning</option>
+          </select>
+        </label>
+        <button className="family-button family-button-secondary" type="button" onClick={() => submit("learning_interest", { topic_id: topicId, format_id: formatId })}>Share this learning interest</button>
+      </div>
+
+      <form className="family-partner-activity-request" onSubmit={(event) => { event.preventDefault(); if (confirmed && requestText.trim()) submit("support_requested", { request_category: category, request_text: requestText.trim() }); }}>
+        <label>Request Root support
+          <select value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="client_conversation">Client conversation</option>
+            <option value="workplace_wellbeing">Workplace wellbeing guidance</option>
+            <option value="presenting">Presentation or facilitation</option>
+            <option value="other">Other professional support</option>
+          </select>
+        </label>
+        <label>Short request (up to 500 characters)
+          <textarea value={requestText} onChange={(event) => setRequestText(event.target.value.slice(0, 500))} maxLength={500} rows={3} placeholder="Describe the professional help you would like from Root. Do not include employer or employee details." />
+        </label>
+        <label className="family-partner-activity-consent"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I want Root to receive this request so an authorised administrator can consider how to support me.</label>
+        <button className="family-button" type="submit" disabled={!confirmed || !requestText.trim()}>Send support request to Root</button>
+      </form>
+
+      <div className="family-partner-activity-paid">
+        <p><strong>Optional paid-webinar interest</strong><br />Selecting this is an explicit expression of interest; topic exploration and general learning interest are not counted as willingness to pay.</p>
+        <button className="family-button family-button-secondary" type="button" onClick={() => submit("paid_webinar_interest", { topic_id: topicId, format_id: "paid_webinar" })}>I am interested in paid webinars</button>
+      </div>
+      {status && <p className="family-partner-activity-status" role="status">{status}</p>}
+      <p className="family-evidence-limit">These choices are voluntary and used to consider appropriate partner support. No automated message is sent.</p>
+    </section>
+  );
+}
+
+function ProfessionalLearningContent({ activityCaptureEnabled = false }) {
   const [observation, setObservation] = useState(FICTIONAL_ENGAGEMENT_CASE.observation);
   const [possibleExplanations, setPossibleExplanations] = useState("Access, communication timing, competing work, or perceived usefulness could be explored with HR. None is established by the measure.");
   const [hrQuestions, setHrQuestions] = useState("Were the planned follow-ups delivered?\nDid work patterns or access change?\nWhat would make continued use useful?");
@@ -351,9 +439,11 @@ function ProfessionalLearningContent() {
             <span className="family-topic-number">0{index + 1}</span>
             <h2>{topic.title}</h2>
             <p>{topic.copy}</p>
+            {activityCaptureEnabled && <button className="family-button family-button-secondary" type="button" onClick={() => recordFamilyHubActivity({ event_type: "topic_explored", topic_id: `professional-topic-0${index + 1}`, confirmed: true }).catch(() => {})}>Explore this topic</button>}
           </Panel>
         ))}
       </div>
+      <FamilyHubActivityCapture enabled={activityCaptureEnabled} />
       <section className="family-panel family-learning-exercise" aria-labelledby="family-learning-exercise-title">
         <p className="family-eyebrow">Interactive practice · no response collection</p>
         <h2 id="family-learning-exercise-title">Turning employee engagement evidence into a valuable HR conversation</h2>
@@ -374,9 +464,9 @@ function ProfessionalLearningContent() {
         <span className="family-card-icon" aria-hidden="true">✧</span>
         <div>
           <h2>Help shape future professional development</h2>
-          <p>Further modules could let consultants ask professional questions, request additional guidance, and express training or paid-webinar interests. Root could use voluntary, appropriately aggregated interests to plan useful development. This Hub collects no exercise answers or professional interests; webinar demand has not been measured.</p>
+          <p>Consultants may voluntarily ask professional questions, request guidance, and express training or paid-webinar interests. Root uses these choices for partner support and appropriately aggregated learning planning. The exercise answers and copied brief remain in browser memory and are never collected.</p>
         </div>
-        <span className="family-coming-soon">Future modules · not collecting</span>
+        <span className="family-coming-soon">Voluntary partner signals</span>
       </section>
     </>
   );
@@ -400,6 +490,7 @@ export default function RootHealthFamilyHub({ section }) {
   const [scenarioId, setScenarioId] = useState("healthy");
   const [demoAggregate, setDemoAggregate] = useState(null);
   const [aggregateError, setAggregateError] = useState("");
+  const [activityCaptureError, setActivityCaptureError] = useState("");
   const fixtureClients = useMemo(() => buildFamilyHubFixtureSet(scenarioId), [scenarioId]);
   const report = useMemo(() => buildFamilyHubIntelligence(fixtureClients), [fixtureClients]);
   const ActiveContent = SECTION_CONTENT[section];
@@ -445,6 +536,15 @@ export default function RootHealthFamilyHub({ section }) {
     verify();
     return () => { active = false; };
   }, [router, section]);
+
+  useEffect(() => {
+    if (!access?.permissions?.hubActivityCapture) return;
+    let active = true;
+    recordFamilyHubActivity({ event_type: "session_started" }).catch(() => {
+      if (active) setActivityCaptureError("Your Hub session could not be recorded. Your demonstration remains available; refresh to retry.");
+    });
+    return () => { active = false; };
+  }, [access?.permissions?.hubActivityCapture, section]);
 
   useEffect(() => {
     try {
@@ -506,8 +606,9 @@ export default function RootHealthFamilyHub({ section }) {
               <span>{member.displayName}<small>{member.status}</small></span>
             </div>
           </div>
+          {access.permissions?.hubActivityCapture && <aside className="family-activity-disclosure" role="note">Root records a coarse Hub session, topics you deliberately open, and the support or learning interests you choose to send. It never collects exercise answers, copied text, clipboard contents, or employee information. Your support request is visible only to authorised Root administrators.{activityCaptureError && <span role="status"> {activityCaptureError}</span>}</aside>}
           <div className="family-content">
-            {section === "home" ? <HomeContent member={member} report={report} scenarioId={scenarioId} onScenarioChange={selectScenario} demoAggregate={demoAggregate} aggregateError={aggregateError} /> : section === "opportunities" ? <OpportunitiesContent report={report} /> : section === "agreement-account" ? <AccountContent member={member} /> : ActiveContent ? <ActiveContent member={member} /> : null}
+            {section === "home" ? <HomeContent member={member} report={report} scenarioId={scenarioId} onScenarioChange={selectScenario} demoAggregate={demoAggregate} aggregateError={aggregateError} /> : section === "opportunities" ? <OpportunitiesContent report={report} /> : section === "agreement-account" ? <AccountContent member={member} /> : section === "professional-learning" ? <ProfessionalLearningContent activityCaptureEnabled={access.permissions?.hubActivityCapture === true} /> : ActiveContent ? <ActiveContent member={member} /> : null}
           </div>
           <footer className="family-footer"><span>Root Health Family</span><span>Professional workspace · fictional examples are labelled</span></footer>
         </section>
