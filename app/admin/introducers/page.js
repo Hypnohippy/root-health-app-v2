@@ -1619,7 +1619,7 @@ async function markCommissionPaid(
 
         {adminVerified ? (
           <PartnerSuccessErrorBoundary>
-            <PartnerSuccessIntelligence />
+            <PartnerSuccessIntelligence introducers={introducers.map(({ id, name, status }) => ({ id, name, status }))} />
           </PartnerSuccessErrorBoundary>
         ) : null}
 

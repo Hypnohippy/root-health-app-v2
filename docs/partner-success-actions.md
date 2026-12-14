@@ -1,0 +1,9 @@
+# Partner Success Stage 2C — relationship actions
+
+Adds an additive, append-only Root V2 table for administrator-authored relationship events and a private action API/UI. The table is not migrated in any live environment by this change. Events reference the canonical V2 introducer ID and Root actor Auth UUID. A request-resolution event records the Demo activity UUID as a cross-project reference; it has no foreign key across databases and the API verifies the source through the signed read-only Demo summary before accepting the event.
+
+No agreements, acceptance, onboarding, commission, referral, or introducer records are updated. No messages are sent. API reads/writes require existing `rootAgreementAccess`, a valid active V2-to-Demo mapping, the live-summary flag and a separate `ROOT_PARTNER_SUCCESS_ACTIONS_ENABLED=true`, plus pinned V2 Production/main/project/database identity. Both flags default off. Database RLS is enabled; public, anonymous, and authenticated table access is revoked; only service-role select/insert is granted. Rows are append-only: completion adds a new event with the same action ID. No update/delete API exists.
+
+Notes are capped at 500 characters, disclose that only Root administrators can see them, and warn against employer/employee names, health information, and other sensitive personal data. They remain human-authored guidance, not automatic contact. No retention/cleanup job is included; approve a proportionate retention period and deletion/audit policy before enabling persistence.
+
+Release order must be Demo activity schema/receiver and capture reviewed first, then V2 read-only summary, then this actions migration and UI. Do not apply either migration or enable flags without explicit release approval. Since existing V2 Preview deployments share Production DB credentials, never set these flags in Preview; the APIs fail closed outside the pinned V2 Production/main deployment.

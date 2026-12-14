@@ -117,7 +117,7 @@ test("Global Admin panel is gated on successful existing Root-admin API response
   const route = await readFile(new URL("../app/api/admin/introducers/route.js", import.meta.url), "utf8");
   assert.match(page, /setAdminVerified\(false\)/);
   assert.match(page, /setAdminVerified\(true\)/);
-  assert.match(page, /adminVerified\s*\?\s*\(\s*<PartnerSuccessErrorBoundary>\s*<PartnerSuccessIntelligence\s*\/>\s*<\/PartnerSuccessErrorBoundary>\s*\)\s*:\s*null/);
+  assert.match(page, /adminVerified\s*\?\s*\(\s*<PartnerSuccessErrorBoundary>\s*<PartnerSuccessIntelligence introducers=\{introducers\.map\(\(\{ id, name, status \}\) => \(\{ id, name, status \}\)\)\} \/>/);
   assert.match(route, /async function requireRootAdmin/);
   assert.match(route, /!rootAdminEmails\.includes\s*\(/);
 });

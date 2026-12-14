@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import LivePartnerSuccess from "./LivePartnerSuccess";
 import {
   addSyntheticLearningRequest,
   addSyntheticPaidWebinarInterest,
@@ -36,7 +37,8 @@ function LearningSignal({ label, count, suppressed, description }) {
   );
 }
 
-export default function PartnerSuccessIntelligence() {
+export default function PartnerSuccessIntelligence({ introducers = [] }) {
+  const [view, setView] = useState("synthetic");
   const [partners, setPartners] = useState(() => createSyntheticPartnerRecords());
   const [selectedId, setSelectedId] = useState("partner-01");
   const [actionStatus, setActionStatus] = useState("follow_up");
@@ -67,6 +69,11 @@ export default function PartnerSuccessIntelligence() {
 
   return (
     <section className="psi-shell" aria-labelledby="psi-title">
+      <div className="psi-view-switch" role="group" aria-label="Partner Success view">
+        <button type="button" aria-pressed={view === "synthetic"} className={view === "synthetic" ? "is-selected" : ""} onClick={() => setView("synthetic")}>Synthetic scenario lab</button>
+        <button type="button" aria-pressed={view === "live"} className={view === "live" ? "is-selected" : ""} onClick={() => setView("live")}>Live Partner Success</button>
+      </div>
+      {view === "live" ? <LivePartnerSuccess introducers={introducers} /> : <>
       <header className="psi-header">
         <div>
           <p className="psi-kicker">ROOT HEALTH · PARTNER SUCCESS</p>
@@ -237,6 +244,7 @@ export default function PartnerSuccessIntelligence() {
           </div>
         </section>
       )}
+      </>}
     </section>
   );
 }
