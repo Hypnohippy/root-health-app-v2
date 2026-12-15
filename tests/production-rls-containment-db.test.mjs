@@ -243,3 +243,21 @@ test("proposal requests remain public write-only, and the migration leaves no br
     assert.equal(policies.rows.some((row) => row.roles.includes("public") || row.qual === "true"), false);
   } finally { await db.close(); }
 });
+
+test("ambiguous unscoped keys fail closed without blocking a verified organisation membership", async () => {
+  const db = await isolatedDatabase();
+  try {
+    const key = "fictional-personal-profile-a-123456";
+    await db.query("insert into public.organisation_members(organisation_id,profile_key,user_id,role) values($1,$2,$3,'employee')", [ids.orgB,key,ids.userC]);
+    await db.query("insert into public.journal_entries(profile_key,organisation_id,content) values($1,$2,'fictional scoped')", [key,ids.orgB]);
+    const personal = await as(db,"authenticated",ids.userA,()=>db.query("select * from public.body_signals where profile_key=$1",[key]));
+    assert.equal(personal.rows.length,0);
+    const scoped = await as(db,"authenticated",ids.userC,()=>db.query("select content from public.journal_entries where profile_key=$1 and organisation_id=$2",[key,ids.orgB]));
+    assert.deepEqual(scoped.rows,[{content:"fictional scoped"}]);
+    const cross = await as(db,"authenticated",ids.userA,()=>db.query("select * from public.journal_entries where profile_key=$1 and organisation_id=$2",[key,ids.orgB]));
+    assert.equal(cross.rows.length,0);
+    await db.query("insert into public.organisation_members(organisation_id,profile_key,user_id,role) values($1,$2,null,'employee')",[ids.orgB,key]);
+    const ambiguous = await as(db,"authenticated",ids.userC,()=>db.query("select * from public.journal_entries where profile_key=$1 and organisation_id=$2",[key,ids.orgB]));
+    assert.equal(ambiguous.rows.length,0);
+  } finally { await db.close(); }
+});

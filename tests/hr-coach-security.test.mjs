@@ -153,6 +153,12 @@ test("the reasoning route ignores browser evidence and loads authorised evidence
   assert.doesNotMatch(source, /const \{[\s\S]{0,300}organisation,[\s\S]{0,300}members,[\s\S]{0,300}= body/);
 });
 
+test("HR Coach keeps privileged evidence separate from member-scoped workforce context", async () => {
+  const source = await readFile(new URL("../app/api/organisation-coach/route.js", import.meta.url), "utf8");
+  assert.match(source, /loadAuthorisedHRCoachEvidence\(\{\s*supabase: evidenceClient,\s*organisationId: authorised\.organisationId,/);
+  assert.match(source, /buildSharedContext: \(\{ organisationId \}\) => buildSharedOrganisationContext\(\{\s*supabase: authorised\.supabase,\s*organisationId,/);
+});
+
 test("intervention review computes protected evidence server-side after authorization", async () => {
   const source = await readFile(new URL("../app/api/organisation/intervention-reviews/route.js", import.meta.url), "utf8");
   assert.match(source, /requireHRCoachOrganisationAccess/);

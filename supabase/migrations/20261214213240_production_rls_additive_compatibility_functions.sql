@@ -19,22 +19,22 @@ returns boolean
 language sql stable security definer
 set search_path = pg_catalog, public
 as $$
-  select auth.uid() is not null and (
-    exists (
-      select 1 from public.profiles p
-      where p.profile_key = p_profile_key and p.user_id = auth.uid()
-        and (p_organisation_id is null or exists (
-          select 1 from public.organisation_members m
-          where m.profile_key = p_profile_key and m.organisation_id = p_organisation_id
-            and m.user_id = auth.uid()
-        ))
-    )
-    or exists (
-      select 1 from public.organisation_members m
-      where m.profile_key = p_profile_key and m.user_id = auth.uid()
-        and m.organisation_id is not distinct from p_organisation_id
-    )
-  );
+  select auth.uid() is not null and p_profile_key is not null and case
+    when p_organisation_id is null then
+      -- Unscoped records cannot be attributed safely when a key belongs to
+      -- another identity or to an unlinked legacy membership.
+      (exists (select 1 from public.profiles p where p.profile_key=p_profile_key and p.user_id=auth.uid())
+       or exists (select 1 from public.organisation_members m where m.profile_key=p_profile_key
+         and m.organisation_id is null and m.user_id=auth.uid()))
+      and not exists (select 1 from public.profiles p where p.profile_key=p_profile_key and p.user_id is distinct from auth.uid())
+      and not exists (select 1 from public.organisation_members m where m.profile_key=p_profile_key and m.user_id is distinct from auth.uid())
+    else
+      -- An explicitly scoped record needs a unique membership in that organisation.
+      exists (select 1 from public.organisation_members m where m.profile_key=p_profile_key
+        and m.organisation_id=p_organisation_id and m.user_id=auth.uid())
+      and not exists (select 1 from public.organisation_members m where m.profile_key=p_profile_key
+        and m.organisation_id=p_organisation_id and m.user_id is distinct from auth.uid())
+  end;
 $$;
 revoke all on function public.private_context_owned(text, uuid) from public, anon;
 grant execute on function public.private_context_owned(text, uuid) to authenticated;

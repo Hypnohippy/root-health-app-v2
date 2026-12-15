@@ -48,7 +48,8 @@ begin
     -- Production body_signals is personal-only and has no organisation_id.
     -- All other reviewed evidence tables carry an organisation_id column.
     ownership_scope := case when table_name = 'body_signals' then 'null::uuid' else 'organisation_id' end;
-    execute format('revoke all on table public.%I from public, anon', table_name);
+    -- Clear legacy whole-table grants before restoring only owner-scoped CRUD.
+    execute format('revoke all on table public.%I from public, anon, authenticated', table_name);
     execute format('grant select, insert, update, delete on table public.%I to authenticated', table_name);
     execute format('grant all on table public.%I to service_role', table_name);
     execute format('create policy %I on public.%I for select to authenticated using (public.private_context_owned(profile_key, %s))', table_name || '_owner_select', table_name, ownership_scope);

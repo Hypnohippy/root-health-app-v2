@@ -9,9 +9,15 @@ test("live interventions use authorised active organisation and shared recommend
   assert.match(page, /getRootIdentity\(\)/);
   assert.match(page, /identity\?\.workplace\?\.activeOrganisation/);
   assert.match(page, /\["hr_admin", "organisation_admin"\]/);
-  assert.match(page, /buildOrganisationSnapshot\(\{/);
+  const route = readFileSync(new URL("../app/api/organisation/reporting/route.js", import.meta.url), "utf8");
+  assert.match(page, /const orgId = membership\.organisation_id;/);
+  assert.match(page, /const report = await loadAuthorisedOrganisationReport\(orgId\);/);
+  assert.match(page, /const snapshot = report\.snapshot;/);
+  assert.match(route, /await requireHRCoachOrganisationAccess\(\{ request, organisationId \}\)/);
+  assert.match(route, /loadAuthorisedHRCoachEvidence\(\{[\s\S]*?organisationId: access\.organisationId,/);
+  assert.match(route, /buildOrganisationSnapshot\(protectedEvidence\)/);
   assert.match(page, /setRecommendation\(snapshot\.initiative\)/);
-  assert.match(page, /\.eq\("organisation_id", orgId\)/);
+  assert.doesNotMatch(page, /\.from\("wellbeing_assessments"\)/);
 });
 
 test("proposal sends chosen intervention and its rationale rather than fixed Recovery", () => {

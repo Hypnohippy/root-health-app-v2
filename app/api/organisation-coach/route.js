@@ -565,7 +565,11 @@ export async function POST(request) {
     } = await loadAuthorisedHRCoachEvidence({
       supabase: evidenceClient,
       organisationId: authorised.organisationId,
-      buildSharedContext: buildSharedOrganisationContext,
+      // Workforce access depends on auth.uid() from the verified member's token.
+      buildSharedContext: ({ organisationId }) => buildSharedOrganisationContext({
+        supabase: authorised.supabase,
+        organisationId,
+      }),
     });
 
     const cleanMessage = String(message || "").trim();

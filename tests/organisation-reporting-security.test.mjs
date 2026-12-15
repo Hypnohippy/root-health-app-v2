@@ -52,3 +52,90 @@ test("organisation setup requires the existing single-use approved setup token b
   assert.ok(secureRedemption > tokenGuard);
   assert.match(flow, /use your approved, single-use Workplace setup invitation/i);
 });
+
+test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and organisation", async (t) => {
+  const { GET } = await import("../app/api/organisation/reporting/route.js");
+  const settings = {
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:58321",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "fictional-anon",
+    SUPABASE_SERVICE_ROLE_KEY: "fictional-service",
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+
+  const rows = { north: [], south: [] };
+  function submit(org) {
+    const i = rows[org].length + 1;
+    rows[org].push({
+      id: `${org}-row-${i}`, organisation_id: org, profile_key: `${org}-person-${i}`,
+      assessment_type: "baseline", created_at: "2026-01-01T12:00:00Z", stress_score: 6,
+    });
+  }
+
+  // Simulate the Next Data Cache beneath the real Supabase clients and route.
+  const cache = new Map();
+  const cacheable = [];
+  const grants = { owner: new Set(["north", "south"]), hr: new Set(["north"]) };
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const table = url.pathname.split("/").at(-1);
+    const actor = request.headers.get("authorization").slice(7);
+    const org = url.searchParams.get("organisation_id")?.slice(3);
+    const key = actor + request.url;
+    const reusable = request.method === "GET" && request.cache !== "no-store";
+    if (reusable) {
+      cacheable.push(table);
+      if (cache.has(key)) return Response.json(cache.get(key));
+    }
+    let data = [];
+    if (table === "user") data = { id: actor };
+    if (table === "organisation_workforce_context") {
+      data = { organisationId: (await request.json()).p_organisation_id };
+    }
+    if (table === "organisations") data = [{ id: url.searchParams.get("id").slice(3), name: "Fictional" }];
+    if (table === "organisation_members") {
+      if (actor === settings.SUPABASE_SERVICE_ROLE_KEY) {
+        data = rows[org].map(({ profile_key }) => ({ profile_key, organisation_id: org, role: "employee" }));
+      } else if (grants[actor]?.has(org)) {
+        data = [{ organisation_id: org, user_id: actor, role: "hr_admin" }];
+      }
+    }
+    if (table === "wellbeing_assessments") data = rows[org];
+    if (reusable) cache.set(key, structuredClone(data));
+    return Response.json(data);
+  });
+
+  async function report(actor, org, count) {
+    const response = await GET(new Request(`http://localhost/api/organisation/reporting?organisation_id=${org}`, {
+      headers: { Authorization: `Bearer ${actor}` },
+    }));
+    if (count === "denied") return assert.equal(response.status, 403);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.snapshot.organisation.id, org);
+    assert.equal(body.snapshot.baselineCompleted, count);
+    assert.equal(body.assessmentCount, count < 5 ? null : count);
+    assert.equal(body.assessments.length, count < 5 ? 0 : 1);
+  }
+
+  submit("north");
+  await report("owner", "north", 1);
+  for (let i = 0; i < 4; i++) submit("north");
+  await report("owner", "north", 5);
+  submit("north");
+  await report("owner", "north", 6);
+  await report("owner", "south", 0);
+  await report("owner", "north", 6);
+  await report("hr", "north", 6);
+  await report("hr", "south", "denied");
+  grants.hr.clear();
+  await report("hr", "north", "denied");
+  assert.deepEqual(cacheable, []);
+});

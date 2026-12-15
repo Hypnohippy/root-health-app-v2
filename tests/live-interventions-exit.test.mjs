@@ -8,6 +8,6 @@ test("live interventions retain normal workplace nav and a dashboard exit", () =
   assert.match(page, /<Nav \/>/);
   assert.match(page, /href="\/org-insights"/);
   assert.match(page, /Back to Workplace Dashboard/);
-  assert.match(page, /buildOrganisationSnapshot\(\{/);
+  assert.match(page, /await loadAuthorisedOrganisationReport\(orgId\)/);
   assert.match(page, /recommendation\.key !== "baseline-participation"/);
 });

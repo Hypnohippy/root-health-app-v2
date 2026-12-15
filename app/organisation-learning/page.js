@@ -1,4 +1,5 @@
 "use client";
+import { readSpreadsheet } from "../../lib/readSpreadsheet.js";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
 
@@ -1394,10 +1395,7 @@ const reflection = useMemo(
     const XLSX = await import("xlsx");
     const arrayBuffer = await file.arrayBuffer();
 
-    const workbook = XLSX.read(arrayBuffer, {
-      type: "array",
-      cellDates: true,
-    });
+    const workbook = readSpreadsheet(XLSX, file.name, arrayBuffer, { cellDates: true });
 
     if (!Array.isArray(workbook.SheetNames) || workbook.SheetNames.length === 0) {
       throw new Error("No worksheets were found in this spreadsheet.");

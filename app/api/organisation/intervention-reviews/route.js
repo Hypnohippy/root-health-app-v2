@@ -18,7 +18,7 @@ export async function GET(request){
       reportingDb.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
       reportingDb.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
-      reportingDb.rpc("intervention_reflection_aggregate",{p_organisation_id:access.organisationId}),
+      access.supabase.rpc("intervention_reflection_aggregate",{p_organisation_id:access.organisationId}),
       reportingDb.from("organisation_intervention_feedback_tallies")
         .select("action_id,organisation_id,useful_and_applicable,would_use_later,not_relevant,unsure,recorded_at,updated_at")
         .eq("organisation_id",access.organisationId),
