@@ -1,4 +1,4 @@
-import { requireHRCoachOrganisationAccess, hrCoachAccessResponse } from "../../../../lib/hrCoachServerAuth.js";
+import { requireHRCoachOrganisationAccess, createHRCoachEvidenceClient, hrCoachAccessResponse } from "../../../../lib/hrCoachServerAuth.js";
 import { listOrganisationActions } from "../../../../lib/organisationActions.js";
 import { evaluateInterventionOutcome } from "../../../../lib/organisationInterventionOutcomes.js";
 
@@ -8,16 +8,18 @@ export async function GET(request){
   try{
     const organisationId=new URL(request.url).searchParams.get("organisation_id")||"";
     const access=await requireHRCoachOrganisationAccess({request,organisationId});
-    // Pages use the same authenticated client and RLS as HR Coach.
-    const actionPage=await listOrganisationActions({supabase:access.supabase,organisationId:access.organisationId,limit:100});
+    // The user-token check above is the authorization boundary. Sensitive
+    // assessment rows stay server-side and only evaluated aggregates leave.
+    const reportingDb=await createHRCoachEvidenceClient();
+    const actionPage=await listOrganisationActions({supabase:reportingDb,organisationId:access.organisationId,limit:100});
     const actions=actionPage.actions.filter(a=>a.type==="intervention");
     const [membersResult,assessmentsResult,deliveriesResult,reflectionsResult,feedbackResult]=await Promise.all([
-      access.supabase.from("organisation_members").select("profile_key,organisation_id").eq("organisation_id",access.organisationId),
-      access.supabase.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
+      reportingDb.from("organisation_members").select("profile_key,organisation_id").eq("organisation_id",access.organisationId),
+      reportingDb.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
-      access.supabase.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
+      reportingDb.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
       access.supabase.rpc("intervention_reflection_aggregate",{p_organisation_id:access.organisationId}),
-      access.supabase.from("organisation_intervention_feedback_tallies")
+      reportingDb.from("organisation_intervention_feedback_tallies")
         .select("action_id,organisation_id,useful_and_applicable,would_use_later,not_relevant,unsure,recorded_at,updated_at")
         .eq("organisation_id",access.organisationId),
     ]);

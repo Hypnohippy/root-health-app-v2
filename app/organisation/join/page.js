@@ -136,16 +136,7 @@ export default function OrganisationJoinPage() {
         data: organisationData,
         error: organisationError,
       } =
-        await supabase
-          .from("organisations")
-          .select(
-            "id, name, organisation_code"
-          )
-          .eq(
-            "organisation_code",
-            returnCode
-          )
-          .maybeSingle();
+        await supabase.rpc("organisation_public_join_details", { p_code: returnCode }).maybeSingle();
 
       if (
         organisationError ||
@@ -254,16 +245,7 @@ export default function OrganisationJoinPage() {
       data: organisationData,
       error: organisationError,
     } =
-      await supabase
-        .from("organisations")
-        .select(
-          "id, name, organisation_code"
-        )
-        .eq(
-          "organisation_code",
-          cleanCode
-        )
-        .maybeSingle();
+      await supabase.rpc("organisation_public_join_details", { p_code: cleanCode }).maybeSingle();
 
     if (
       organisationError ||
@@ -346,149 +328,16 @@ export default function OrganisationJoinPage() {
       return;
     }
 
-    /*
-     * MULTI-ORGANISATION RULE
-     *
-     * Ask whether this user already belongs
-     * to THIS organisation.
-     *
-     * Do not assume the user has only one
-     * organisation membership.
-     */
-    const {
-      data: existingMembership,
-      error:
-        existingMembershipError,
-    } =
-      await supabase
-        .from(
-          "organisation_members"
-        )
-        .select(
-          `
-            id,
-            organisation_id,
-            user_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .eq(
-          "user_id",
-          user.id
-        )
-        .eq(
-          "organisation_id",
-          organisationData.id
-        )
-        .maybeSingle();
-
-    if (
-      existingMembershipError
-    ) {
-      console.error(
-        "Root employee membership check error:",
-        existingMembershipError
-      );
-
-      setError(
-        "Root could not verify your organisation access."
-      );
-
+    const { data: joined, error: membershipError } = await supabase.rpc("join_workforce_organisation", {
+      p_organisation_id: organisationData.id,
+      p_code: organisationData.organisation_code,
+    });
+    const membership = joined?.membership;
+    if (membershipError || !membership) {
+      console.error("Root employee membership join failed.");
+      setError(membershipError?.message || "Root could not connect your account to this organisation. Please try again.");
       setLoading(false);
       return;
-    }
-
-    let membership =
-      existingMembership;
-
-    if (!membership) {
-      const profileKey =
-        makeProfileKey();
-
-      const {
-        data:
-          newMembership,
-        error:
-          membershipError,
-      } =
-        await supabase
-          .from(
-            "organisation_members"
-          )
-          .insert({
-            organisation_id:
-              organisationData.id,
-
-            user_id:
-              user.id,
-
-            profile_key:
-              profileKey,
-
-            email:
-              user.email ||
-              null,
-
-            name:
-              user.user_metadata
-                ?.name ||
-              null,
-
-            department:
-              null,
-
-            role:
-              "employee",
-
-            invited_at:
-              new Date()
-                .toISOString(),
-
-            activated_at:
-              new Date()
-                .toISOString(),
-
-            created_at:
-              new Date()
-                .toISOString(),
-          })
-          .select(
-            `
-              id,
-              organisation_id,
-              user_id,
-              profile_key,
-              email,
-              name,
-              department,
-              role
-            `
-          )
-          .single();
-
-      if (
-        membershipError ||
-        !newMembership
-      ) {
-        console.error(
-          "Root employee membership creation error:",
-          membershipError
-        );
-
-        setError(
-          "Root could not connect your account to this organisation. Please try again."
-        );
-
-        setLoading(false);
-        return;
-      }
-
-      membership =
-        newMembership;
     }
 
     localStorage.setItem(

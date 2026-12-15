@@ -64,7 +64,7 @@ test("employer sees only restricted aggregates, never individual responses",()=>
   assert.match(migration,/having count\(\*\)>=5/);
   for(const name of ["used","not_yet","not_useful","did_not_attend"])
     assert.match(migration,new RegExp("response='"+name+"'\\)\\=0 or"));
-  assert.match(reviewApi,/intervention_reflection_aggregate/);
+  assert.match(reviewApi,/access\.supabase\.rpc\("intervention_reflection_aggregate"/);
   assert.match(reviewApi,/reflectionSummary/);
   assert.doesNotMatch(reviewApi,/organisation_intervention_reflections"\)\.select/);
   assert.doesNotMatch(reviewApi,/recorded_by:\w+|profile_key:\s*\w+\./);

@@ -1,9 +1,4 @@
 "use client";
-import { withWorkforceContext } from "../../../lib/organisationWorkforceContext.js";
-
-import { latestOrganisationReviews } from "../../../lib/organisationLearningHistory.js";
-
-
 import {
   useEffect,
   useMemo,
@@ -12,18 +7,6 @@ import {
 
 import { supabase } from "../../../lib/supabase";
 import RootEnso from "../../../components/RootEnso";
-
-import {
-  buildOrganisationSnapshot,
-} from "../../../lib/rootOrganisationEngine";
-
-import {
-  buildRootTrialStatus,
-} from "../../../lib/rootTrialStatus";
-
-import {
-  buildRootExecutiveMeetingContext,
-} from "../../../lib/rootExecutiveMeetingContext";
 
 import {
   buildRootExecutiveReasoning,
@@ -105,38 +88,7 @@ export default function FounderCompanionPage() {
     setOrganisation,
   ] = useState(null);
 
-  const [
-    currentMembership,
-    setCurrentMembership,
-  ] = useState(null);
-
-  const [members, setMembers] =
-    useState([]);
-
-  const [
-    assessments,
-    setAssessments,
-  ] = useState([]);
-
-  const [
-    mindEntries,
-    setMindEntries,
-  ] = useState([]);
-
-  const [
-    journalEntries,
-    setJournalEntries,
-  ] = useState([]);
-
-  const [
-    voiceSessions,
-    setVoiceSessions,
-  ] = useState([]);
-
-  const [
-    organisationReviews,
-    setOrganisationReviews,
-  ] = useState([]);
+  const [meetingContext, setMeetingContext] = useState(null);
 
   const [
     stepIndex,
@@ -201,14 +153,10 @@ export default function FounderCompanionPage() {
     setError("");
 
     try {
-      const {
-        data: {
-          user,
-        },
-        error:
-          authError,
-      } =
-        await supabase.auth.getUser();
+      const [{ data: { user }, error: authError }, { data: { session } }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.auth.getSession(),
+      ]);
 
       if (
         authError ||
@@ -256,201 +204,15 @@ export default function FounderCompanionPage() {
         );
       }
 
-      setCurrentMembership(
-        membership
-      );
-
-      const orgId =
-        membership.organisation_id;
-
-      const [
-        organisationResult,
-        membersResult,
-        assessmentsResult,
-        mindResult,
-        journalResult,
-        voiceResult,
-        reviewsResult,
-      ] =
-        await Promise.all([
-          supabase
-            .from(
-              "organisations"
-            )
-            .select("*")
-            .eq(
-              "id",
-              orgId
-            )
-            .maybeSingle(),
-
-          supabase
-            .from(
-              "organisation_members"
-            )
-            .select("*")
-            .eq(
-              "organisation_id",
-              orgId
-            )
-            .order(
-              "created_at",
-              {
-                ascending:
-                  false,
-              }
-            ),
-
-          supabase
-            .from(
-              "wellbeing_assessments"
-            )
-            .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-            .eq(
-              "organisation_id",
-              orgId
-            )
-            .order(
-              "created_at",
-              {
-                ascending:
-                  true,
-              }
-            ),
-
-          supabase
-            .from(
-              "mind_entries"
-            )
-            .select("id, organisation_id, profile_key, created_at")
-            .eq(
-              "organisation_id",
-              orgId
-            )
-            .order(
-              "created_at",
-              {
-                ascending:
-                  false,
-              }
-            )
-            .limit(200),
-
-          supabase
-            .from(
-              "journal_entries"
-            )
-            .select("id, organisation_id, profile_key, created_at")
-            .eq(
-              "organisation_id",
-              orgId
-            )
-            .order(
-              "created_at",
-              {
-                ascending:
-                  false,
-              }
-            )
-            .limit(200),
-
-          supabase
-            .from(
-              "voice_sessions"
-            )
-            .select("id, organisation_id, profile_key, created_at")
-            .eq(
-              "organisation_id",
-              orgId
-            )
-            .order(
-              "created_at",
-              {
-                ascending:
-                  false,
-              }
-            )
-            .limit(200),
-
-          latestOrganisationReviews(supabase, orgId),
-        ]);
-
-      if (
-        organisationResult
-          .error
-      ) {
-        throw organisationResult.error;
-      }
-
-      if (
-        assessmentsResult
-          .error
-      ) {
-        console.error(
-          "Companion assessment load error:",
-          assessmentsResult.error
-        );
-      }
-
-      if (
-        reviewsResult
-          .error
-      ) {
-        console.error(
-          "Companion organisation review load error:",
-          reviewsResult.error
-        );
-      }
-
-      setOrganisation(await withWorkforceContext(supabase, organisationResult.data));
-
-      setMembers(
-        Array.isArray(
-          membersResult.data
-        )
-          ? membersResult.data
-          : []
-      );
-
-      setAssessments(
-        Array.isArray(
-          assessmentsResult.data
-        )
-          ? assessmentsResult.data
-          : []
-      );
-
-      setMindEntries(
-        Array.isArray(
-          mindResult.data
-        )
-          ? mindResult.data
-          : []
-      );
-
-      setJournalEntries(
-        Array.isArray(
-          journalResult.data
-        )
-          ? journalResult.data
-          : []
-      );
-
-      setVoiceSessions(
-        Array.isArray(
-          voiceResult.data
-        )
-          ? voiceResult.data
-          : []
-      );
-
-      setOrganisationReviews(
-        Array.isArray(
-          reviewsResult.data
-        )
-          ? reviewsResult.data
-          : []
-      );
+      if (!session?.access_token) throw new Error("Sign in again to continue.");
+      const response = await fetch(`/api/organisation/reporting?organisation_id=${encodeURIComponent(membership.organisation_id)}&mode=executive`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Root could not prepare the meeting evidence.");
+      setOrganisation(result.organisation || null);
+      setMeetingContext(result.executiveContext || null);
     } catch (
       loadError
     ) {
@@ -467,61 +229,6 @@ export default function FounderCompanionPage() {
       setLoading(false);
     }
   }
-
-  const snapshot =
-    useMemo(() => {
-      return buildOrganisationSnapshot({
-        organisation,
-        members,
-        assessments,
-        mindEntries,
-        journalEntries,
-        voiceSessions,
-        organisationReviews,
-      });
-    }, [
-      organisation,
-      members,
-      assessments,
-      mindEntries,
-      journalEntries,
-      voiceSessions,
-      organisationReviews,
-    ]);
-
-  const trialStatus =
-    useMemo(() => {
-      return buildRootTrialStatus({
-        organisation,
-      });
-    }, [
-      organisation,
-    ]);
-
-  const meetingContext =
-    useMemo(() => {
-      return buildRootExecutiveMeetingContext({
-        organisation,
-        members,
-        assessments,
-        mindEntries,
-        journalEntries,
-        voiceSessions,
-        organisationReviews,
-        snapshot,
-        trialStatus,
-      });
-    }, [
-      organisation,
-      members,
-      assessments,
-      mindEntries,
-      journalEntries,
-      voiceSessions,
-      organisationReviews,
-      snapshot,
-      trialStatus,
-    ]);
 
   const closeFrame =
     useMemo(() => {

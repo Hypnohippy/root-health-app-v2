@@ -7,6 +7,11 @@ import {
 import { formatHealthContextForPrompt } from "../../../lib/personalHealthContext.js";
 import { ALLERGY_CLARIFICATION_PROMPT, foodPlanSafetyDecision } from "../../../lib/rootFoodPlanSafety.js";
 import { summariseStructuredBodyObservation } from "../../../lib/bodySignalModel.js";
+import {
+  readLimitedRootCoachBody,
+  requireRootCoachOwner,
+  rootCoachRequestErrorResponse,
+} from "../../../lib/rootCoachRequestSecurity.js";
 
 export const runtime = "nodejs";
 
@@ -205,8 +210,15 @@ function summariseSharedKnowledge(knowledge = null) {
   ].join("\n");
 }
 export async function POST(req) {
+  let body;
   try {
-    const body = await req.json();
+    body = await readLimitedRootCoachBody(req);
+    await requireRootCoachOwner({ request: req, profileKey: body.profileKey });
+  } catch (error) {
+    return rootCoachRequestErrorResponse(error);
+  }
+
+  try {
 
    const {
   userName,

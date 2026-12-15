@@ -1,4 +1,5 @@
 "use client";
+import { readSpreadsheet } from "../../lib/readSpreadsheet.js";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -86,7 +87,7 @@ export default function WorkforceImportPreview({ organisationId, existingMembers
     try {
       const module = await import("xlsx");
       const XLSX = module.default || module;
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const workbook = readSpreadsheet(XLSX, file.name, await file.arrayBuffer());
       const sheets = (workbook.SheetNames || []).map((name) => {
         const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[name], {
           header: 1, defval: "", raw: false, blankrows: false,

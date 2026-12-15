@@ -347,7 +347,7 @@ export async function GET(
     }
 
     const documentId =
-      params?.id;
+      (await params)?.id;
 
     if (!documentId) {
       return NextResponse.json(

@@ -15,6 +15,7 @@ import RootModal from "../../components/workplace/RootModal";
 import { ROOT_PUBLIC_URL } from "../../lib/config";
 import { buildOrganisationSnapshot } from "../../lib/rootOrganisationEngine";
 import { buildRootTrialStatus } from "../../lib/rootTrialStatus";
+import { loadAuthorisedOrganisationReport } from "../../lib/authorisedOrganisationReporting.js";
 
 function average(items, key) {
   const values = items
@@ -115,7 +116,7 @@ function countBy(items, key) {
   items.forEach((item) => {
     const value = item[key];
     if (!value) return;
-    counts[value] = (counts[value] || 0) + 1;
+    counts[value] = (counts[value] || 0) + (Number(item?.count) > 0 ? Number(item.count) : 1);
   });
 
   return Object.entries(counts)
@@ -898,6 +899,8 @@ export default function OrgInsightsPage() {
   const [journalEntries, setJournalEntries] = useState([]);
   const [voiceSessions, setVoiceSessions] = useState([]);
   const [organisationReviews, setOrganisationReviews] = useState([]);
+  const [serverSnapshot, setServerSnapshot] = useState(null);
+  const [assessmentCount, setAssessmentCount] = useState(0);
   const [showInvite, setShowInvite] = useState(false);
   const [joinLinkCopied, setJoinLinkCopied] =
   useState(false);
@@ -1088,11 +1091,7 @@ localStorage.setItem(
 );
 
 
-const { data: org } = await supabase
-  .from("organisations")
-  .select("*")
-  .eq("id", orgId)
-  .maybeSingle();
+const reportPromise = loadAuthorisedOrganisationReport(orgId);
 
   const {
   data: organisationUnitData,
@@ -1129,7 +1128,6 @@ setOrganisationUnits(
     : []
 );
 
-setOrganisation(await withWorkforceContext(supabase, org));
 if (membership.role === "organisation_admin") {
   const {
     data: activityData,
@@ -1157,73 +1155,25 @@ if (membership.role === "organisation_admin") {
   );
 }
 
-    const orgFilter = orgId
-  ? `organisation_id.eq.${orgId}`
-  : "organisation_id.eq.__never_match__";
-    
-    const { data: memberData } = await supabase
-  .from("organisation_members")
-  .select("*")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: false });
-
-    const { data: assessmentData, error: assessmentError } = await supabase
-  .from("wellbeing_assessments")
-  .select("id, organisation_id, profile_key, assessment_type, created_at, stress_score, burnout_score, sleep_score, recovery_score, mood_score, focus_score")
-  .eq("organisation_id", orgId)
-  .order("created_at", { ascending: true });
-
-
-
-    const { data: mindData } = await supabase
-      .from("mind_entries")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .order("created_at", { ascending: false })
-      .limit(200);
-
-    const { data: journalData } = await supabase
-      .from("journal_entries")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .order("created_at", { ascending: false })
-      .limit(200);
-
-      const { data: organisationReviewData, error: organisationReviewError } =
-  await latestOrganisationReviews(supabase, orgId);
-
-if (organisationReviewError) {
-  console.error(
-    "Organisation learning review load error:",
-    organisationReviewError
-  );
-}
-
-    const { data: voiceData } = await supabase
-      .from("voice_sessions")
-      .select("id, organisation_id, profile_key, created_at")
-      .eq("organisation_id", orgId)
-      .order("created_at", { ascending: false })
-      .limit(200);
-
+    const [{ data: memberData }, report] = await Promise.all([
+      supabase.from("organisation_members").select("*").eq("organisation_id", orgId)
+        .order("created_at", { ascending: false }),
+      reportPromise,
+    ]);
     setMembers(Array.isArray(memberData) ? memberData : []);
-    setAssessments(Array.isArray(assessmentData) ? assessmentData : []);
-
-
-
-    setMindEntries(Array.isArray(mindData) ? mindData : []);
-    setJournalEntries(Array.isArray(journalData) ? journalData : []);
-    setVoiceSessions(Array.isArray(voiceData) ? voiceData : []);
-    setOrganisationReviews(
-  Array.isArray(organisationReviewData)
-    ? organisationReviewData
-    : []
-);
+    setOrganisation(report.snapshot.organisation);
+    setServerSnapshot(report.snapshot);
+    setAssessmentCount(report.assessmentCount || 0);
+    setAssessments(report.assessments || []);
+    setMindEntries([...(report.mindTopics || []), ...(report.mindTools || [])]);
+    setJournalEntries([]);
+    setVoiceSessions([]);
+    setOrganisationReviews(report.snapshot.organisationLearning?.latestReview ? [report.snapshot.organisationLearning.latestReview] : []);
 
     setLoading(false);
   };
 
-  const snapshot = buildOrganisationSnapshot({
+const snapshot = serverSnapshot || buildOrganisationSnapshot({
   organisation,
   members,
   assessments,
@@ -1603,6 +1553,7 @@ const latest =
       .filter((entry) => entry.thought_theme)
       .map((entry) => ({
         challenge: mapChallengeTheme(entry.thought_theme),
+        count: entry.count,
       })),
     "challenge"
   );
@@ -1623,7 +1574,7 @@ const {
 
 
   const executiveInsight =
-    assessments.length === 0
+    assessmentCount === 0
       ? "Root has not collected enough organisation data yet. Once employees complete baseline and follow-up check-ins, this area will summarise early wellbeing movement, engagement and anonymous themes."
       : `Early data shows a current workforce wellbeing score of ${
           currentScore ?? "—"
@@ -1951,7 +1902,7 @@ if (
       "executive-brief",
 
     reviewKey:
-      `priority-${primaryConcern}-${currentScore ?? "none"}-${assessments.length}`,
+      `priority-${primaryConcern}-${currentScore ?? "none"}-${assessmentCount}`,
   });
 }
 
@@ -1982,7 +1933,7 @@ if (
       "executive-review",
 
     reviewKey:
-      `executive-review-${currentScore ?? "none"}-${assessments.length}-${organisationLearning?.reviewCount || 0}`,
+      `executive-review-${currentScore ?? "none"}-${assessmentCount}-${organisationLearning?.reviewCount || 0}`,
   });
 }
 
@@ -5416,7 +5367,7 @@ We look forward to welcoming you.
 
 <div style={styles.confidenceReasonList}>
   <div style={styles.confidenceReason}>
-    {assessments.length} assessments analysed
+    {assessmentCount} assessments analysed
   </div>
 
   <div style={styles.confidenceReason}>
