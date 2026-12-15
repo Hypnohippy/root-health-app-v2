@@ -56,8 +56,8 @@ for (const content of ['Alice Example is struggling emotionally.', 'Three collea
 }
 test('export inherits metric-specific suppression and never includes private source fields', () => {
   const input = { organisation: { id: 'org', name: 'PRIVATE_NAME' },
-    members: Array.from({ length: 5 }, (_, i) => ({ organisation_id: 'org', profile_key: `private${i}` })),
-    assessments: Array.from({ length: 5 }, (_, i) => ({ organisation_id: 'org', profile_key: `private${i}`, assessment_type: 'baseline', created_at: '2026-09-01', stress_score: 6, recovery_score: i < 3 ? 8 : null, narrative: 'PRIVATE_NARRATIVE' })),
+    members: Array.from({ length: 5 }, (_, i) => ({ user_id: 'user'+i, role: 'employee', activated_at: '2026-08-01', organisation_id: 'org', profile_key: `private${i}` })),
+    assessments: Array.from({ length: 5 }, (_, i) => ({ user_id: 'user'+i, role: 'employee', activated_at: '2026-08-01', organisation_id: 'org', profile_key: `private${i}`, assessment_type: 'baseline', created_at: '2026-09-01', stress_score: 6, recovery_score: i < 3 ? 8 : null, narrative: 'PRIVATE_NARRATIVE' })),
     organisationReviews: [{ business_event_notes: 'PRIVATE_NOTE' }],
   };
   const safe = protectedCorporateDocument(input);
@@ -112,7 +112,7 @@ test('signed protected handoff exports the reviewed document and rejects substit
   assert.throws(() => resolveCorporateDocument(body, evidence, { ...access, user: { id: 'other' } }, testKey, 1001));
   assert.throws(() => resolveCorporateDocument(body, evidence, { ...access, organisationId: 'other' }, testKey, 1001));
   assert.throws(() => resolveCorporateDocument(body, evidence, access, 'different-key', 1001));
-  const changed = { organisation: { id: 'org' }, members: Array.from({ length: 5 }, (_, i) => ({ organisation_id: 'org', profile_key: String(i) })), assessments: Array.from({ length: 5 }, (_, i) => ({ organisation_id: 'org', profile_key: String(i), assessment_type: 'baseline', created_at: '2026-09-01', stress_score: 5 })) };
+  const changed = { organisation: { id: 'org' }, members: Array.from({ length: 5 }, (_, i) => ({ user_id: 'user'+i, role: 'employee', activated_at: '2026-08-01', organisation_id: 'org', profile_key: String(i) })), assessments: Array.from({ length: 5 }, (_, i) => ({ user_id: 'user'+i, role: 'employee', activated_at: '2026-08-01', organisation_id: 'org', profile_key: String(i), assessment_type: 'baseline', created_at: '2026-09-01', stress_score: 5 })) };
   assert.throws(() => resolveCorporateDocument(body, changed, access, testKey, 1001));
 });
 

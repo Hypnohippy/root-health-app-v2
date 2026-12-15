@@ -102,7 +102,7 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
     if (table === "organisations") data = [{ id: url.searchParams.get("id").slice(3), name: "Fictional" }];
     if (table === "organisation_members") {
       if (actor === settings.SUPABASE_SERVICE_ROLE_KEY) {
-        data = rows[org].map(({ profile_key }) => ({ profile_key, organisation_id: org, role: "employee" }));
+        data = rows[org].map(({ profile_key }) => ({ profile_key, organisation_id: org, user_id: profile_key + "-user", activated_at: "2025-12-01", role: "employee" }));
       } else if (grants[actor]?.has(org)) {
         data = [{ organisation_id: org, user_id: actor, role: "hr_admin" }];
       }
