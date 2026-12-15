@@ -4,6 +4,7 @@ import { loadWorkforceContext } from "../../../../lib/organisationWorkforceConte
 import { buildOrganisationSnapshot } from "../../../../lib/rootOrganisationEngine.js";
 import { buildRootTrialStatus } from "../../../../lib/rootTrialStatus.js";
 import { buildRootExecutiveMeetingContext } from "../../../../lib/rootExecutiveMeetingContext.js";
+import { distinctReportingParticipants, protectReportingActivity, reportingCategoryCounts } from "../../../../lib/organisationReportingPrivacy.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,12 +26,15 @@ export async function GET(request) {
         workforce: await loadWorkforceContext(access.supabase, authorisedOrganisationId),
       }),
     });
-    const snapshot = buildOrganisationSnapshot(evidence);
+    // Match the engine's minimum cohort: repeated activity by one person is not a group.
+    const activityPeople = distinctReportingParticipants([...evidence.mindEntries, ...evidence.journalEntries, ...evidence.voiceSessions]);
+    const protectedEvidence = protectReportingActivity(evidence, 5);
+    const snapshot = buildOrganisationSnapshot(protectedEvidence);
     const sourceOrganisation = evidence.organisation;
     const mode = new URL(request.url).searchParams.get("mode");
     const safeSnapshot = {
       ...snapshot,
-      supportInteractions: (evidence.mindEntries.length + evidence.journalEntries.length + evidence.voiceSessions.length) >= snapshot.privacyMinimum
+      supportInteractions: activityPeople >= snapshot.privacyMinimum
         ? evidence.mindEntries.length + evidence.journalEntries.length + evidence.voiceSessions.length
         : null,
       organisation: {
@@ -56,37 +60,26 @@ export async function GET(request) {
       }
       return row;
     };
-    const countGroups = (rows, key) => {
-      const counts = new Map();
-      for (const row of rows) {
-        const value = String(row?.[key] || "").trim();
-        if (value) counts.set(value, (counts.get(value) || 0) + 1);
-      }
-      return Array.from(counts, ([value, count]) => ({ [key]: value, count }))
-        .filter((row) => row.count >= snapshot.privacyMinimum)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 6);
-    };
     const responseBody = {
       snapshot: safeSnapshot,
-      assessmentCount: evidence.assessments.length >= snapshot.privacyMinimum ? evidence.assessments.length : null,
+      assessmentCount: distinctReportingParticipants(evidence.assessments) >= snapshot.privacyMinimum ? evidence.assessments.length : null,
       // These aggregate rows contain no profile key, record ID, or date.
       // Score means are already governed by the engine's minimum-group gates.
       assessments: snapshot.baselineSuppressed ? [] : [
         safeMetricRow("baseline", "start"),
         ...(snapshot.outcomeSuppressed ? [] : [safeMetricRow("checkin", "current")]),
       ],
-      mindTopics: countGroups(evidence.mindEntries, "thought_theme"),
-      mindTools: countGroups(evidence.mindEntries, "tool"),
+      mindTopics: reportingCategoryCounts(evidence.mindEntries, "thought_theme", snapshot.privacyMinimum),
+      mindTools: reportingCategoryCounts(evidence.mindEntries, "tool", snapshot.privacyMinimum),
       // Suppress small activity totals; no private text is queried or returned.
-      supportInteractionCount: (evidence.mindEntries.length + evidence.journalEntries.length + evidence.voiceSessions.length) >= snapshot.privacyMinimum
+      supportInteractionCount: activityPeople >= snapshot.privacyMinimum
         ? evidence.mindEntries.length + evidence.journalEntries.length + evidence.voiceSessions.length
         : null,
     };
 
     if (mode === "executive") {
       const trialStatus = buildRootTrialStatus({ organisation: sourceOrganisation });
-      const context = buildRootExecutiveMeetingContext({ ...evidence, snapshot, trialStatus });
+      const context = buildRootExecutiveMeetingContext({ ...protectedEvidence, snapshot, trialStatus });
       const baselineSuppressed = snapshot.baselineSuppressed === true;
       const outcomesSuppressed = snapshot.outcomeSuppressed === true;
       const supportPeople = new Set([
