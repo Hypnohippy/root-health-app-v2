@@ -16,7 +16,7 @@ const workforceContext = { organisationId: "org-a", hasRecordedRoster: true, act
   invitationSentCount: 3, unitCount: 2, units: [], completeness: "not established" };
 const organisation = { id: "org-a", workforce_size: 100, employee_count: 100, workforceContext };
 function evidence(count, followups = count) {
-  const members = Array.from({ length: count }, (_, i) => ({ id: `m${i}`, organisation_id: "org-a", user_id: `u${i}`, profile_key: `p${i}`, role: "employee" }));
+  const members = Array.from({ length: count }, (_, i) => ({ id: `m${i}`, organisation_id: "org-a", user_id: `u${i}`, profile_key: `p${i}`, role: "employee", activated_at: "2026-07-01" }));
   const assessments = members.flatMap((member, i) => {
     const base = { id: `b${i}`, organisation_id: "org-a", profile_key: member.profile_key, assessment_type: "baseline", created_at: "2026-08-01", stress_score: 7, burnout_score: 7, sleep_score: 7, recovery_score: 7, mood_score: 7, focus_score: 7, narrative: "PRIVATE_SENTINEL" };
     return i < followups ? [base, { ...base, id: `f${i}`, assessment_type: "checkin", created_at: "2026-08-02", stress_score: 4 }] : [base];

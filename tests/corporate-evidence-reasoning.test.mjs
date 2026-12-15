@@ -170,7 +170,7 @@ function evidence(count, matchedCount = count) {
   return {
     organisation: { id: "org", name: "Company", workforceContext: workforce },
     organisationContext: { workforce, structure: { units: [] } },
-    members: Array.from({ length: count }, (_, i) => ({ organisation_id: "org", profile_key: `p${i}` })),
+    members: Array.from({ length: count }, (_, i) => ({ organisation_id: "org", profile_key: `p${i}`, user_id: `u${i}`, role: "employee", activated_at: "2026-08-01" })),
     assessments: Array.from({ length: count }, (_, i) => [
       { id: `b${i}`, organisation_id: "org", profile_key: `p${i}`, created_at: "2026-09-01", assessment_type: "baseline", stress_score: 5 },
       ...(i < matchedCount ? [{ id: `f${i}`, organisation_id: "org", profile_key: `p${i}`, created_at: "2026-09-02", assessment_type: "checkin", stress_score: 7 }] : []),
@@ -232,6 +232,7 @@ test("Should we do something about it? allows supported action without a blanket
 
 test("metric-specific missing values cannot borrow another metric's stronger cohort", () => {
   const input = evidence(10);
+  for (const row of input.assessments) row.sleep_score = 6; // Ten comparable pairs, only four for stress.
   input.assessments.filter(r => r.assessment_type === "checkin").slice(0, 6).forEach(r => { r.stress_score = null; });
   const review = buildOrganisationModelEvidence(input);
   assert.equal(review.evidenceReviewed.matchedCohort, 10);

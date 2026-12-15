@@ -1,3 +1,4 @@
+import { verifiedJourneys } from "../../../../lib/organisationReportingPrivacy.js";
 import { requireHRCoachOrganisationAccess, createHRCoachEvidenceClient, hrCoachAccessResponse } from "../../../../lib/hrCoachServerAuth.js";
 import { listOrganisationActions } from "../../../../lib/organisationActions.js";
 import { evaluateInterventionOutcome } from "../../../../lib/organisationInterventionOutcomes.js";
@@ -14,7 +15,7 @@ export async function GET(request){
     const actionPage=await listOrganisationActions({supabase:reportingDb,organisationId:access.organisationId,limit:100});
     const actions=actionPage.actions.filter(a=>a.type==="intervention");
     const [membersResult,assessmentsResult,deliveriesResult,reflectionsResult,feedbackResult]=await Promise.all([
-      reportingDb.from("organisation_members").select("profile_key,organisation_id").eq("organisation_id",access.organisationId),
+      reportingDb.from("organisation_members").select("profile_key,organisation_id,user_id,role,activated_at").eq("organisation_id",access.organisationId),
       reportingDb.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
       reportingDb.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
@@ -28,8 +29,9 @@ export async function GET(request){
       // A truncated history could produce a biased outcome. Fail closed instead.
       throw new Error("The assessment history exceeds the safe first-review limit.");
     }
-    const keys=(membersResult.data||[]).filter(m=>m.organisation_id===access.organisationId).map(m=>m.profile_key);
-    const assessments=(assessmentsResult.data||[]).filter(a=>a.organisation_id===access.organisationId);
+    const journeys=verifiedJourneys(access.organisationId,membersResult.data||[],assessmentsResult.data||[]);
+    const keys=[...journeys.keys()];
+    const assessments=[...journeys.values()].flat();
     const deliveries=new Map((deliveriesResult.data||[]).filter(row=>row.organisation_id===access.organisationId).map(row=>[row.action_id,row]));
     const reflections=new Map((Array.isArray(reflectionsResult.data)?reflectionsResult.data:[]).map(row=>[row.action_id,row]));
     const feedback=new Map((feedbackResult.data||[])

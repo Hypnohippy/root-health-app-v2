@@ -62,7 +62,8 @@ export async function GET(request) {
     };
     const responseBody = {
       snapshot: safeSnapshot,
-      assessmentCount: distinctReportingParticipants(evidence.assessments) >= snapshot.privacyMinimum ? evidence.assessments.length : null,
+      assessmentCount: !snapshot.baselineSuppressed && distinctReportingParticipants(evidence.assessments) >= snapshot.privacyMinimum
+        ? snapshot.participation.totalAssessmentInteractions : null,
       // These aggregate rows contain no profile key, record ID, or date.
       // Score means are already governed by the engine's minimum-group gates.
       assessments: snapshot.baselineSuppressed ? [] : [
@@ -121,7 +122,7 @@ export async function GET(request) {
             id: metric.id,
             label: metric.label,
             direction: outcomesSuppressed ? "developing" : metric.direction,
-            baselineAverage: metric.repeatStartAverage,
+            baselineAverage: snapshot.metricResults.find(item => item.key === metric.id + "_score")?.start ?? null,
             currentAverage: outcomesSuppressed ? null : metric.repeatCurrentAverage,
             repeatMovement: outcomesSuppressed ? null : metric.repeatMovement,
           })),
