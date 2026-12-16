@@ -820,6 +820,50 @@ if (secureSetupMode) {
   const inviteData =
     user.user_metadata || {};
 
+  /*
+   * Normal Workplace use.
+   *
+   * A user may legitimately belong to
+   * several organisations, so this must
+   * return an ARRAY rather than maybeSingle().
+   */
+  const {
+    data: memberships,
+    error: membershipError,
+  } = await supabase
+    .from("organisation_members")
+    .select(
+      "id, organisation_id, profile_key, email, name, department, role"
+    )
+    .eq("user_id", user.id);
+
+  if (membershipError) {
+    console.error(
+      "Organisation membership load error:",
+      membershipError
+    );
+
+    setErrorMessage(
+      "Root could not load your organisation memberships."
+    );
+
+    setLoading(false);
+    return;
+  }
+
+  const allowedRoles = [
+    "hr_admin",
+    "organisation_admin",
+  ];
+
+  const workplaceMemberships =
+    (memberships || []).filter(
+      (item) =>
+        allowedRoles.includes(
+          item.role
+        )
+    );
+
   const approvedApplicationId =
     String(
       inviteData.root_workplace_application_id ||
@@ -838,18 +882,9 @@ if (secureSetupMode) {
     Boolean(approvedApplicationId) &&
     Boolean(approvedOrganisationName);
 
-  /*
-   * IMPORTANT:
-   *
-   * An approved organisation setup takes
-   * priority over memberships the person
-   * already has.
-   *
-   * This is what allows one director to
-   * administer Company A, Company B and
-   * Company C using ONE Root account.
-   */
-  if (hasApprovedOrganisationSetup) {
+  // Additional companies use the verified setup=secure path above.
+  // Legacy approval metadata can prefill first-time onboarding only.
+  if (workplaceMemberships.length === 0 && hasApprovedOrganisationSetup) {
     const {
       data: existingProfile,
       error: profileError,
@@ -933,50 +968,6 @@ if (secureSetupMode) {
   }
 
   /*
-   * Normal Workplace use.
-   *
-   * A user may legitimately belong to
-   * several organisations, so this must
-   * return an ARRAY rather than maybeSingle().
-   */
-  const {
-    data: memberships,
-    error: membershipError,
-  } = await supabase
-    .from("organisation_members")
-    .select(
-      "id, organisation_id, profile_key, email, name, department, role"
-    )
-    .eq("user_id", user.id);
-
-  if (membershipError) {
-    console.error(
-      "Organisation membership load error:",
-      membershipError
-    );
-
-    setErrorMessage(
-      "Root could not load your organisation memberships."
-    );
-
-    setLoading(false);
-    return;
-  }
-
-  const allowedRoles = [
-    "hr_admin",
-    "organisation_admin",
-  ];
-
-  const workplaceMemberships =
-    (memberships || []).filter(
-      (item) =>
-        allowedRoles.includes(
-          item.role
-        )
-    );
-
-  /*
    * Signed-in Root user with no Workplace
    * organisation yet.
    */
@@ -1008,7 +999,7 @@ if (secureSetupMode) {
    *
    * Prefer Root's active-organisation memory.
    * Fall back to the older HR storage key,
-   * then finally the first valid membership.
+   * then use a sole membership only when unambiguous.
    */
   const rememberedOrganisationId =
     localStorage.getItem(
@@ -1044,12 +1035,11 @@ if (secureSetupMode) {
         item.organisation_id ===
         legacyOrganisationId
     ) ||
-    workplaceMemberships[0] ||
-    null;
+    (workplaceMemberships.length === 1 ? workplaceMemberships[0] : null);
 
   if (!member) {
     setErrorMessage(
-      "Root could not identify your active organisation."
+      "Select your workplace using Switch organisation, then return to Organisation Learning."
     );
 
     setLoading(false);
