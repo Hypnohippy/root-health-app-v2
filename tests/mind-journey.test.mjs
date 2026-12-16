@@ -125,8 +125,14 @@ test("guided replay has controls without a recording callback, feedback stays in
   assert.doesNotMatch(rendered(tree), /private feedback/);
   await click(tree.root.findByProps({ "aria-haspopup": "dialog" }));
   assert.match(rendered(tree), /private feedback/);
+  const loading = tree.root.findByType("audio").props;
+  assert.ok(loading.hidden && !loading.controls && loading.preload === "auto");
+  await act(async () => loading.onCanPlay({ currentTarget: { duration: 49.848 } }));
   const audio = tree.root.findByType("audio").props;
-  assert.ok(audio.controls && !audio.onPlay && !audio.autoPlay);
+  assert.ok(audio.controls && !audio.hidden && !audio.onPlay && !audio.autoPlay);
+  await act(async () => audio.onError());
+  assert.equal(tree.root.findAllByType("audio").length, 0);
+  assert.match(rendered(tree), /Audio replay is unavailable/);
   await act(async () => tree.unmount());
 });
 
@@ -173,5 +179,47 @@ test("a single starting reading remains incomplete even alongside a later readin
   await click(tree.root.findAllByProps({ "aria-haspopup": "dialog" })[0]);
   const detail = tree.root.findByType("dialog");
   assert.ok(detail.findAllByType("p").some(p => p.children.join("").includes("Only a starting reading")));
+  await act(async () => tree.unmount());
+});
+
+test("the shipped breathing catalogue resolves the historical title to Root's own MP3", () => {
+  const page = readFileSync(new URL("../app/mind/page.js", import.meta.url), "utf8");
+  const catalog = Array.from(page.matchAll(/title: "([^"]+)",\s*audio:\s*"([^"]+)"/g),
+    ([, title, audio]) => ({ title, audio }));
+  const row = { tool: "Extended Exhale Breathing" };
+  const original = findPractice(row, catalog, panic);
+  assert.equal(new URL(original.audio).pathname, "/storage/v1/object/public/root-audio/extended-exhale-breathing-1781357355630.mp3");
+  assert.equal(findPractice(row, [...catalog, { ...original, audio: "/other.mp3" }], panic), null);
+  assert.equal(findPractice({ ...row, intervention_version: 2 }, catalog, panic), null);
+});
+
+test("zero or invalid duration never exposes playback controls", async () => {
+  for (const duration of [0, Infinity, NaN]) {
+    const tree = await mount(fixture([{ ...entry, tool: tool.title }]));
+    await click(tree.root.findByProps({ "aria-haspopup": "dialog" }));
+    await act(async () => tree.root.findByType("audio").props.onCanPlay({ currentTarget: { duration } }));
+    assert.equal(tree.root.findAllByType("audio").length, 0);
+    assert.match(rendered(tree), /Audio replay is unavailable/);
+    await act(async () => tree.unmount());
+  }
+});
+
+test("a retired practice retains its entry without an unrelated player", async () => {
+  const tree = await mount(fixture([{ ...entry, tool: "Archived practice" }]));
+  await click(tree.root.findByProps({ "aria-haspopup": "dialog" }));
+  assert.match(rendered(tree), /Replay is unavailable/);
+  assert.match(rendered(tree), /private thought/);
+  assert.equal(tree.root.findAllByType("audio").length, 0);
+  await act(async () => tree.unmount());
+});
+
+test("incomplete sessions are labelled on card and detail, while zero is a valid outcome", async () => {
+  const tree = await mount(fixture([], [session, { ...session, id: "open", completed: false, after_score: null }]));
+  await click(tree.root.findAllByType("button")[1]);
+  const cards = tree.root.findAllByProps({ "aria-haspopup": "dialog" });
+  assert.equal(cards[0].findAllByType("span").some(s => s.children.includes("Measured session")), true);
+  assert.equal(cards[1].findAllByType("span").some(s => s.children.includes("Incomplete session")), true);
+  await click(cards[1]);
+  assert.match(JSON.stringify(tree.toJSON().children.at(-1)), /Incomplete session/);
   await act(async () => tree.unmount());
 });

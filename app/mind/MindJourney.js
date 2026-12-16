@@ -33,6 +33,31 @@ function Reading({ moment }) {
   return null;
 }
 
+function PracticeAudio({ practice }) {
+  const [state, setState] = useState("loading");
+  useEffect(() => {
+    if (state !== "loading") return;
+    const timeout = setTimeout(() => setState("unavailable"), 15000);
+    return () => clearTimeout(timeout);
+  }, [state]);
+
+  if (state === "unavailable") {
+    return <p role="status">Audio replay is unavailable right now. Your saved entry is still here.</p>;
+  }
+  const ready = state === "ready";
+  return <>
+    {!ready && <p role="status">Loading your guided audio…</p>}
+    <audio aria-label={practice.title} controls={ready} hidden={!ready}
+      preload="auto" src={practice.audio}
+      onCanPlay={({ currentTarget }) => {
+        const duration = currentTarget.duration;
+        setState(Number.isFinite(duration) && duration > 0 ? "ready" : "unavailable");
+      }}
+      onError={() => setState("unavailable")}
+    />
+  </>;
+}
+
 function SavedDetails({ row, tools, panic, emotions }) {
   const moment = mindMoment(row);
   const practice = findPractice(row, tools, panic);
@@ -66,14 +91,21 @@ function SavedDetails({ row, tools, panic, emotions }) {
       <div key={label} className={styles.field}><strong>{label}</strong><p>{value}</p></div>
     ))}
     {!saved.length && !practice && <p>No additional notes were saved with this entry.</p>}
+    {!practice && ["Guided practice", "Measured session"].includes(moment.kind) && (
+      <p role="status">Replay is unavailable for this saved practice. The original recording couldn’t be matched.</p>
+    )}
     {practice && <section className={styles.practice}>
       <h3>Revisit {practice.title}</h3>
       {practice.body && <p>{practice.body}</p>}
       {practice.steps && <ol>{practice.steps.map(step => <li key={step.title}><strong>{step.title}</strong><p>{step.text}</p></li>)}</ol>}
-      {practice.audio && <audio aria-label={practice.title} controls preload="none" src={practice.audio} />}
+      {practice.audio ? <PracticeAudio key={practice.audio} practice={practice} /> : !practice.steps?.length && <p role="status">Audio replay is unavailable for this practice.</p>}
       <small>Revisiting this practice won’t record a new session.</small>
     </section>}
   </>;
+}
+
+function incomplete(moment) {
+  return moment.kind === "Measured session" && (moment.before == null || moment.after == null);
 }
 
 function EntryDialog({ client, context, entry, sessions, close, ...resources }) {
@@ -83,6 +115,7 @@ function EntryDialog({ client, context, entry, sessions, close, ...resources }) 
   useEffect(() => {
     const node = dialog.current;
     node.showModal();
+    node.scrollTop = 0;
     return () => node.close();
   }, []);
   useEffect(() => {
@@ -95,7 +128,7 @@ function EntryDialog({ client, context, entry, sessions, close, ...resources }) 
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby="journey-detail-title"
     onCancel={event => { event.preventDefault(); dialog.current.close(); close(); }}>
     <div className={styles.top}>
-      <span className={styles.label}>{dateOf(entry)}</span>
+      <span className={styles.label}>{dateOf(entry)}{incomplete(mindMoment(entry)) && " · Incomplete session"}</span>
       <button type="button" onClick={() => { dialog.current.close(); close(); }}>Close ×</button>
     </div>
     <h2 id="journey-detail-title">{mindMoment(entry).title}</h2>
@@ -152,7 +185,7 @@ export default function MindJourney({ client, context, ...resources }) {
             const moment = mindMoment(row);
             return <button key={row.id} type="button" aria-haspopup="dialog" className={styles.card} onClick={() => setEntry(row)}>
               <span className={styles.meta}><Motif kind={moment.kind} />{dateOf(row)}</span>
-              <span className={styles.label}>{moment.kind}</span>
+              <span className={styles.label}>{incomplete(moment) ? "Incomplete session" : moment.kind}</span>
               <strong>{moment.title}</strong>
               <Reading moment={moment} />
               <span className={styles.open}>View entry <span aria-hidden="true">↗</span></span>
