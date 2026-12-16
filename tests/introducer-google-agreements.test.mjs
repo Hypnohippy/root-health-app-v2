@@ -361,7 +361,7 @@ test('reported failed merged operation resumes under its original identity and c
 });
 
 function googleFixture({broad=false,lostCopy=false,aliasRecipient=false,recipientRole='writer',preexistingRecipient=false,
-  missingId=false,getMissing=false,unlisted=false,createDenied=false,legacyBinding=false,mismatchedReadback=false,extraRecipient=false,mergedDocument=false,logo=false,inheritedRecipient=false}={}) {
+  missingId=false,getMissing=false,unlisted=false,createDenied=false,createResponse=null,legacyBinding=false,mismatchedReadback=false,extraRecipient=false,mergedDocument=false,logo=false,inheritedRecipient=false}={}) {
   const values=replacements(terms());let text=Object.keys(values).map(k=>`{{${k}}}`).join('\n');
   if(mergedDocument)text=Object.values(values).join('\n');
   let shared=preexistingRecipient,copyCount=0,storedPdf=null,appProperties={rootAgreementOperation:'op'};const calls=[];
@@ -377,6 +377,7 @@ function googleFixture({broad=false,lostCopy=false,aliasRecipient=false,recipien
         assert.equal(new URL(url).searchParams.get('fields'),'id');
         assert.equal(new URL(url).searchParams.get('sendNotificationEmail'),'false');
         assert.deepEqual(JSON.parse(options.body),{type:'user',role:'writer',emailAddress:intro.contact_email});
+        if(createResponse)return createResponse;
         if(createDenied)return new Response('not logged',{status:403});
         shared=true;return json(missingId?{}:{id:recipientRole==='owner'?'owner':'recipient'});
       }
@@ -594,4 +595,37 @@ test('Google credentials fail closed and are not part of browser code',()=>{
   assert.match(ui,/window.confirm/);assert.match(ui,/navigator.clipboard.writeText/);
   const migration=fs.readFileSync('supabase/migrations/20261004_introducer_google_agreements.sql','utf8');
   assert.doesNotMatch(migration,/alter table public.organisation_introducers|record_personal_referral_payment|organisation_commissions|organisation_revenue_events/);
+});
+
+test('permission creation saves only approved Google diagnostics and never exposes response text',async()=>{
+  const secret='jo@example.test private-file-999 token-secret';
+  const acl='Bad Request. User message: "ACL change not allowed."';
+  for(const [body,status,expected] of [
+    [{error:{status:'INVALID_ARGUMENT',errors:[{reason:'invalidSharingRequest',message:acl}],message:secret}},400,
+      {status:'INVALID_ARGUMENT',reason:'invalidSharingRequest',category:'acl_change_not_allowed'}],
+    [{error:{errors:[{reason:'invalidSharingRequest',message:secret}]}},400,
+      {status:null,reason:'invalidSharingRequest',category:null}],
+    [{error:{status:'PERMISSION_DENIED',details:[{reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT',metadata:{id:secret}}]}},403,
+      {status:'PERMISSION_DENIED',reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT',category:null}],
+    [{error:{status:secret,errors:[{reason:secret}],message:secret}},400,{status:null,reason:null,category:null}],
+    [secret,400,{status:null,reason:null,category:null}],
+  ]) {
+    const f=googleFixture({createResponse:typeof body==='string'?new Response(body,{status}):Response.json(body,{status})});
+    const progress={merged:true,recipient_create_diagnostic:{reason:'domainPolicy'}};
+    const patches=[];
+    const save=async patch=>{patches.push(patch);Object.assign(progress,patch);};
+    await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save,progress),error=>{
+      assert.equal(error.message,'Google agreement operation failed (HTTP '+status+').');
+      assert.ok(!JSON.stringify(error).includes(secret));return true;
+    });
+    assert.equal(patches[0].recipient_create_diagnostic,null);
+    assert.deepEqual(progress.recipient_create_diagnostic,expected);
+    assert.equal(progress.recipient_http_status,status);
+    assert.equal(progress.recipient_stage,'create_requested');
+    assert.equal(progress.recipient_access_revoked,true);
+    assert.equal(progress.merged,true);
+    assert.doesNotMatch(JSON.stringify(patches),/jo@example|private-file|token-secret|User message/);
+    assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,1);
+    assert.equal(f.copyCount(),0);
+  }
 });
