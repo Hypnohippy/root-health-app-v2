@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
-import { describeMindEntry, loadMindHistory } from "../../lib/mindHistory.js";
+import MindJourney from "./MindJourney";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
 import RootAtmosphere from "../../components/RootAtmosphere";
@@ -447,41 +447,6 @@ function buildNextStep({ situation, automaticThought, emotion }) {
 
   return `For the next few minutes, treat ${emotion.toLowerCase()} as information rather than instruction. Slow down, reduce pressure, and choose one small grounded action.`;
 }
-function MindHistory({ context }) {
-  const [page, setPage] = useState(0);
-  const [result, setResult] = useState(null);
-  useEffect(() => {
-    let active = true;
-    setResult(null);
-    loadMindHistory(supabase, context, page)
-      .then(data => { if (active) setResult(data); })
-      .catch(() => { if (active) setResult({ error: true }); });
-    return () => { active = false; };
-  }, [context, page]);
-
-  return (
-    <details style={styles.noticeCard}>
-      <summary style={{ cursor: "pointer" }}>My Mind history</summary>
-      {!result ? <p>Loading history…</p> : result.error ? (
-        <p role="alert">Mind history could not be loaded. Please refresh and try again.</p>
-      ) : (
-        <>
-          {!result.rows.length && <p>No Mind entries yet.</p>}
-          {result.rows.map(entry => (
-            <p key={entry.id} style={styles.noticeText}>
-              {entry.created_at && new Date(entry.created_at).toLocaleDateString("en-GB") + " · "}
-              {describeMindEntry(entry)}
-              {entry.emotion && " · " + entry.emotion}
-            </p>
-          ))}
-          {page > 0 && <button type="button" style={styles.insightToggle} onClick={() => setPage(page - 1)}>Newer entries</button>}
-          {result.hasOlder && <button type="button" style={styles.insightToggle} onClick={() => setPage(page + 1)}>Older entries</button>}
-        </>
-      )}
-    </details>
-  );
-}
-
 export default function MindPage() {
   const [historyVersion, setHistoryVersion] = useState(0);
   const [mindIdentity, setMindIdentity] = useState(null);
@@ -957,7 +922,14 @@ const generatedReframe = buildReframe({
           </div>
 
           {mindIdentity && !activeTool && !activeJourney && (
-            <MindHistory key={historyVersion} context={mindIdentity} />
+            <MindJourney
+              key={historyVersion}
+              client={supabase}
+              context={mindIdentity}
+              emotions={emotionalStates}
+              tools={[...publishedBodyTechniques, ...publishedGroundingTechniques, ...bodyTechniques, ...groundingTechniques, ...calmingTechniques]}
+              panic={journeys.panic}
+            />
           )}
 
           {recoverySavedMessage && (
