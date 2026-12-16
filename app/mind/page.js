@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { describeMindEntry, loadMindHistory } from "../../lib/mindHistory.js";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
 import RootAtmosphere from "../../components/RootAtmosphere";
@@ -446,7 +447,43 @@ function buildNextStep({ situation, automaticThought, emotion }) {
 
   return `For the next few minutes, treat ${emotion.toLowerCase()} as information rather than instruction. Slow down, reduce pressure, and choose one small grounded action.`;
 }
+function MindHistory({ context }) {
+  const [page, setPage] = useState(0);
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setResult(null);
+    loadMindHistory(supabase, context, page)
+      .then(data => { if (active) setResult(data); })
+      .catch(() => { if (active) setResult({ error: true }); });
+    return () => { active = false; };
+  }, [context, page]);
+
+  return (
+    <details style={styles.noticeCard}>
+      <summary style={{ cursor: "pointer" }}>My Mind history</summary>
+      {!result ? <p>Loading history…</p> : result.error ? (
+        <p role="alert">Mind history could not be loaded. Please refresh and try again.</p>
+      ) : (
+        <>
+          {!result.rows.length && <p>No Mind entries yet.</p>}
+          {result.rows.map(entry => (
+            <p key={entry.id} style={styles.noticeText}>
+              {entry.created_at && new Date(entry.created_at).toLocaleDateString("en-GB") + " · "}
+              {describeMindEntry(entry)}
+              {entry.emotion && " · " + entry.emotion}
+            </p>
+          ))}
+          {page > 0 && <button type="button" style={styles.insightToggle} onClick={() => setPage(page - 1)}>Newer entries</button>}
+          {result.hasOlder && <button type="button" style={styles.insightToggle} onClick={() => setPage(page + 1)}>Older entries</button>}
+        </>
+      )}
+    </details>
+  );
+}
+
 export default function MindPage() {
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [mindIdentity, setMindIdentity] = useState(null);
   const [identityLoading, setIdentityLoading] = useState(true);
   const [activeTool, setActiveTool] = useState(null);
@@ -586,7 +623,7 @@ useEffect(() => {
       .from("mind_entries")
       .select("emotion")
       .eq("profile_key", mindIdentity.profileKey)
-      .eq("tool", "Emotional check-in")
+      .or("tool.eq.Emotional check-in,outcome_label.eq.before_intervention")
       .order("created_at", { ascending: false })
       .limit(12);
 
@@ -599,7 +636,7 @@ useEffect(() => {
       error: recoveryError,
     } = await supabase
       .from("mind_entries")
-      .select("*")
+      .select("intensity")
       .eq("profile_key", mindIdentity.profileKey)
       .eq("tool", "Panic Reset Journey")
       .order("created_at", { ascending: false })
@@ -694,6 +731,7 @@ const stateCounts = recentStates.reduce((acc, state) => {
 }, {});
 
   const recoveryScoresList = recoveryEntries
+  .filter(entry => entry.intensity != null && String(entry.intensity).trim() !== "")
   .map((entry) => Number(entry.intensity))
   .filter((score) => !Number.isNaN(score));
 
@@ -826,6 +864,7 @@ const generatedReframe = buildReframe({
     return false;
   }
 
+  setHistoryVersion(value => value + 1);
   setSaved(true);
   return true;
 };
@@ -916,6 +955,10 @@ const generatedReframe = buildReframe({
               thoughts, grounding the body, and choosing steadier action.
             </p>
           </div>
+
+          {mindIdentity && !activeTool && !activeJourney && (
+            <MindHistory key={historyVersion} context={mindIdentity} />
+          )}
 
           {recoverySavedMessage && (
   <div style={styles.savedNoticeCard}>
@@ -1026,6 +1069,7 @@ const { error } = await supabase
           return [activeState.id, ...prev].slice(0, 12);
         });
 
+        setHistoryVersion(value => value + 1);
         setBaselineSaved(true);
       }}
       style={{

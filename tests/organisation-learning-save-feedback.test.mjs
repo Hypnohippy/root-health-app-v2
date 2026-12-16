@@ -23,5 +23,5 @@ test("save gives an immediate local progress and success or error indication", (
 test("saving preserves chosen watch items and reloading restores them from latest review", () => {
   assert.match(page, /setSelectedWatchItems\(Array\.isArray\(data\?\.watch_items\)/);
   assert.match(page, /setSelectedWatchItems\(Array\.isArray\(latestReview\?\.watch_items\)/);
-  assert.match(page, /setSelectedWatchItems\(Array\.isArray\(reviews\[0\]\?\.watch_items\)/);
+  assert.match(page, /const latestReview\s*=\s*safeReviews\[0\] \|\| null/);
 });
