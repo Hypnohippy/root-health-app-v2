@@ -921,17 +921,6 @@ const generatedReframe = buildReframe({
             </p>
           </div>
 
-          {mindIdentity && !activeTool && !activeJourney && (
-            <MindJourney
-              key={historyVersion}
-              client={supabase}
-              context={mindIdentity}
-              emotions={emotionalStates}
-              tools={[...publishedBodyTechniques, ...publishedGroundingTechniques, ...bodyTechniques, ...groundingTechniques, ...calmingTechniques]}
-              panic={journeys.panic}
-            />
-          )}
-
           {recoverySavedMessage && (
   <div style={styles.savedNoticeCard}>
     <p style={styles.savedNoticeLabel}>Recovery outcome saved</p>
@@ -1158,6 +1147,17 @@ const { error } = await supabase
                   </button>
                 ))}
               </div>
+
+          {mindIdentity && (
+            <MindJourney
+              key={historyVersion}
+              client={supabase}
+              context={mindIdentity}
+              emotions={emotionalStates}
+              tools={[...publishedBodyTechniques, ...publishedGroundingTechniques, ...bodyTechniques, ...groundingTechniques, ...calmingTechniques]}
+              panic={journeys.panic}
+            />
+          )}
 
              <p style={styles.disclaimer}>
   Root Health offers lifestyle and emotional support. It is not a

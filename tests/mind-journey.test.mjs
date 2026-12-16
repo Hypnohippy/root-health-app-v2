@@ -175,3 +175,10 @@ test("a single starting reading remains incomplete even alongside a later readin
   assert.ok(detail.findAllByType("p").some(p => p.children.join("").includes("Only a starting reading")));
   await act(async () => tree.unmount());
 });
+
+test("Mind keeps the original check-in and support pathways ahead of personal history", () => {
+  const page = readFileSync(new URL("../app/mind/page.js", import.meta.url), "utf8");
+  const headings = ["Mind & Emotions", "What feels strongest right now?", "Choose your route through this.", "<MindJourney"];
+  const positions = headings.map(text => page.indexOf(text));
+  assert.ok(positions.every((offset, index) => offset >= 0 && (index === 0 || offset > positions[index - 1])));
+});
