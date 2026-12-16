@@ -155,7 +155,7 @@ export default function MindJourney({ client, context, ...resources }) {
               <span className={styles.label}>{moment.kind}</span>
               <strong>{moment.title}</strong>
               <Reading moment={moment} />
-              <span className={styles.open}>View entry <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m6 4 4 4-4 4" /></svg></span>
+              <span className={styles.open}>View entry <span aria-hidden="true">↗</span></span>
             </button>;
           })}
         </div>
