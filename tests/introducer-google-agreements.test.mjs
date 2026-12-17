@@ -303,7 +303,7 @@ test('failed delivery and resend never alter Drive permissions',async()=>{
       body:{action:'send',confirmed:true,introducerId:intro.id,agreementId:draftRow.id,requestId:randomUUID()},
       mail:async()=>{events.push('mail-failed');throw new Error('mail unavailable');}};
     await assert.rejects(runGoogleAgreement(args),/mail unavailable/);
-    assert.deepEqual(events,['verify-private','mail-failed']);
+    assert.deepEqual(events,['mail-failed']);
     assert.equal((await db.query('select status from organisation_introducer_agreements where id=$1',[draftRow.id])).rows[0].status,'draft');
 
     // Seed a legitimately sent version; a resend failure must not revoke its
@@ -313,7 +313,7 @@ test('failed delivery and resend never alter Drive permissions',async()=>{
     events.length=0;
     const resend={...args,body:{...args.body,requestId:randomUUID()},mail:async()=>{events.push('mail-failed');throw new Error('mail unavailable');}};
     await assert.rejects(runGoogleAgreement(resend),/mail unavailable/);
-    assert.deepEqual(events,['verify-private','mail-failed']);
+    assert.deepEqual(events,['mail-failed']);
     assert.equal((await db.query('select status from organisation_introducer_agreements where id=$1',[draftRow.id])).rows[0].status,'sent');
   }finally{await db.close();}
 });
@@ -493,6 +493,8 @@ for(const interrupted of [false,true])test('Outlook private delivery resumes ori
     const action=(action,extra={})=>runGoogleAgreement({...args,body:{...args.body,requestId:randomUUID(),action,...extra}});
     await db.exec('set role service_role');
     const preview=await action('review');
+    const callsAtFreeze=f.calls.length;
+    args.drive={verifyPrivateDraft:async()=>{throw Error('Drive unavailable after freeze');}};
     assert.equal(hash(Buffer.from(preview.pdf,'base64')),preview.sha256);
     assert.equal((await PDFDocument.load(Buffer.from(preview.pdf,'base64'))).getPageCount(),2);
     assert.equal((await action('review')).sha256,preview.sha256);
@@ -516,7 +518,6 @@ for(const interrupted of [false,true])test('Outlook private delivery resumes ori
       await assert.rejects(db.exec('select approve_introducer_review(null,null,null)'),/permission denied/);
       await db.exec('reset role');
     }
-    await assert.rejects(runGoogleAgreement({...args,drive:{verifyPrivateDraft:async()=>({version:'2'})}}),/Document changed/);
     await assert.rejects(runGoogleAgreement({...args,load:async()=>({...await args.load(),introducer:{...intro,contact_email:'other@example.test'}})}),/needs updating/);
     await assert.rejects(runGoogleAgreement({...args,load:async()=>({...await args.load(),policies:[{...policy,commission_percent:11}]})}),/needs updating/);
     await db.exec('set role service_role');
@@ -538,6 +539,7 @@ for(const interrupted of [false,true])test('Outlook private delivery resumes ori
       const archived=await acceptedPdf(frozen,accepted,agreement.version);
       assert.ok((await PDFDocument.load(archived)).getPageCount()>=3);
     }
+    assert.equal(f.calls.length,callsAtFreeze);
     assert.equal(attempts,1);assert.equal(mails,interrupted?0:1);
     assert.equal((await db.query('select token_hash from introducer_agreement_invitations')).rows.length,1);
     assert.deepEqual((await db.query('select progress from introducer_google_agreement_operations where id=$1',[op.id])).rows[0].progress.recipient_create_diagnostic,diagnostic);
