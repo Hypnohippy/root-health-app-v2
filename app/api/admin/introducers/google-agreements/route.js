@@ -14,6 +14,11 @@ export async function GET(request) {
   if(!uuid(id)) return reply({error:'Invalid introducer.'},400);
   try {
     const state=await loadAgreementState(access.db,id);
+    const latest=state.agreements[0];
+    if(latest && !latest.acceptance && ['draft','sent'].includes(latest.status)) {
+      const approval=await queryResult(access.db.from('introducer_agreement_pdf_approvals').select('approved_at').eq('agreement_id',latest.id).maybeSingle());
+      latest.approvedAt=approval?.approved_at || null;
+    }
     let googleConfigured=true;
     try {googleAgreementConfig();} catch {googleConfigured=false;}
     return reply({...publicAgreementState(state),googleConfigured});
@@ -26,10 +31,13 @@ export async function POST(request) {
     const text=await request.text();
     if(text.length>10000) return reply({error:'Request too large.'},413);
     const body=JSON.parse(text);
-    if(!uuid(body.introducerId) || !uuid(body.requestId) || !['generate','send','fulfil','cancel'].includes(body.action))
+    if(!uuid(body.introducerId) || !uuid(body.requestId) || !['generate','send','fulfil','cancel','review','approve'].includes(body.action))
       return reply({error:'Invalid agreement operation.'},400);
     if(body.action==='cancel') {
       if(body.confirmed!==true)return reply({error:'Cancellation confirmation required.'},400);
+      const state=await loadAgreementState(access.db,body.introducerId);
+      if(!publicAgreementState(state).operations.some(op=>op.id===body.requestId && op.canCancel))
+        return reply({error:'Operation cannot safely be cancelled.'},409);
       await queryResult(access.db.rpc('cancel_introducer_google_operation',{p_id:body.requestId,p_actor:access.user.id}));
       return reply({success:true});
     }
@@ -48,7 +56,7 @@ export async function POST(request) {
     if(['Agreement acceptance site is not configured.','Agreement acceptance Preview origin must not be Production.','Customer acceptance required.','Root agreement email is not configured.','Root agreement email delivery is unconfirmed. Check Resend before an explicit resend.'].includes(error.message))
       return reply({error:error.message},409);
     // Only our fixed messages may reach the browser; provider/network diagnostics may contain credentials.
-    const safe=/^(Google agreement connection|Root SMTP|Agreement needs updating|Confirm |Refresh and select|An effective commercial|A name and valid|Unsupported commercial|Agreement fields|Operation identity|Agreement database|Copy outcome uncertain|Multiple operation|Master |The agreement still|Root must own|Agreement sharing|Select the private|Recipient does not|Document changed|Archive hash|Archive identity|Invalid or oversized|Uploaded PDF|Google authorisation|Google agreement operation|Email outcome uncertain)/;
+    const safe=/^(Google agreement connection|Root SMTP|Agreement needs updating|Confirm |Refresh and select|An effective commercial|A name and valid|Unsupported commercial|Agreement fields|Operation identity|Agreement database|Copy outcome uncertain|Multiple operation|Master |The agreement still|Root must own|Agreement sharing|Select the private|Recipient does not|Document changed|Archive hash|Archive identity|Invalid or oversized|Uploaded PDF|Google authorisation|Google agreement operation|Email outcome uncertain|Active invitation exists|Previous delivery unresolved|Invitation preparation interrupted|Frozen review missing|Private agreement source unavailable|Review copy integrity check failed|Review and approve the final PDF)/;
     return reply({error:safe.test(error.message)?error.message:'Agreement operation did not complete. Refresh history before retrying; do not assume an email was unsent.'},409);
   }
 }

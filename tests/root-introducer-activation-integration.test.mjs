@@ -7,7 +7,7 @@ import { agreementTerms, termsHash } from "../lib/introducerGoogleAgreementTerms
 import { handleAcceptance } from "../app/api/introducer-agreement/accept/route.js";
 import { handleRootIntroducerOnboardingCallback } from "../lib/rootIntroducerOnboardingCallback.server.js";
 import {
-  INTRODUCER_PREVIEW_BRANCH, INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF,
+  INTRODUCER_PREVIEW_BRANCH, INTRODUCER_PREVIEW_INTERNAL_HOST, INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF,
   ROOT_COMMERCIAL_SUPABASE_REF, ROOT_COMMERCIAL_VERCEL_PROJECT_ID, signOnboardingAssertion,
   signPreviewActivationReceipt, verifiedAcceptedAgreement,
 } from "../lib/professionalIntroducerOnboarding.server.js";
@@ -26,7 +26,7 @@ const secret = "test-only-onboarding-secret-that-is-not-a-production-credential"
 const now = new Date("2026-11-24T12:00:00.000Z");
 const acceptedAt = "2026-11-20T10:00:00.000Z";
 const activationExpiresAt = new Date(now.getTime() + 10 * 60_000).toISOString();
-const previewOrigin = "https://root-health-introducer-demo-abc123.vercel.app";
+const previewOrigin = "https://" + INTRODUCER_PREVIEW_INTERNAL_HOST;
 const callbackUrl = "https://www.roothealth.app/api/admin/introducers/onboarding";
 
 const introducer = {

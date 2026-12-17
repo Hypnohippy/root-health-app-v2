@@ -1,10 +1,18 @@
 # Introducer Google Docs agreements
 
+## Release order
+
+Use the isolated migration and application together before release. The approval migration (20261216181500) replaces the previous freeze-and-invite function and intentionally blocks old Send callers. Pause administrator sends during rollout. Apply only this migration before deploying the compatible application. An application rollback requires leaving sends paused until the gated path is restored. Never revert acceptance evidence or grant Drive access to work around a failure.
+
+## Private delivery recovery
+
+Use the original pending Send only after confirming the same actor, version, recipient, terms and private source. A legacy sharing failure before invitation preparation is recoverable. Stop on unexpected grants, a preparation claim without a receipt, or uncertain email. Reconcile the immutable invitation, review hash, operation and provider receipt before any further action. Never cancel to bypass a claim. A confirmed receipt permits finishing without mailing again. Do not reprocess accepted versions.
+
 ## One-stage customer acceptance
 
-Root generates a native private Google Docs copy from the existing master using the current effective commercial policy and the dedicated Special Terms field (default `None`). Internal notes are excluded. The existing 14-placeholder checks, recipient hash/permission binding and `sendNotificationEmail=false` are unchanged. Root still reviews drafts before sending.
+Root generates a native private Google Docs copy from the existing master using the current effective commercial policy and the dedicated Special Terms field (default `None`). Internal notes are excluded. The 14-placeholder checks remain. Root verifies folder and source ownership and rejects extra permissions without altering them. No recipient Google access is requested. Root still reviews drafts before sending.
 
-Send freezes a private PDF review snapshot of that version before sending its invitation. Review PDFs are capped at 3 MB to keep the base64 public response below the serverless response-size limit; oversized documents fail before sending. A resend uses the same frozen snapshot, not subsequent Google edits. To change the agreement, generate and send a new version. The invitation email opens `/introducer-agreement/accept`; it does not ask the recipient to edit/return a Google Doc or create a Root account.
+Review Final PDF freezes a private copy without issuing an invitation. Inspect all pages, recipient, legal wording, schedules and commercial details against the approved terms. Use the full PDF link if inline viewing is unavailable. Never approve a blank, partial or unapproved document. Approve PDF for Sending records one immutable administrator decision against the exact bytes and source version. Send remains separate. Any revision change blocks delivery and requires a revised version. Review PDFs are capped at 3 MB to keep the base64 public response below the serverless response-size limit; oversized documents fail before sending. Only after expiry can a new invitation be issued. A resend uses the same frozen snapshot, not subsequent Google edits. To change the agreement, generate and send a new version. The invitation email opens `/introducer-agreement/accept`; it does not ask the recipient to edit/return a Google Doc or create a Root account.
 
 The public form displays the frozen Agreement and Commercial Terms as a PDF, and collects full name, optional organisation, role/capacity, bound contact email, date, explicit acceptance and organisation authority when relevant. One Accept Agreement POST commits the acceptance evidence immediately. The customer sees the acceptance confirmation. There is no Root review/acceptance step afterward.
 

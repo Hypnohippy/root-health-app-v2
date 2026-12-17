@@ -7,7 +7,7 @@ import { PDFDocument,PDFName } from 'pdf-lib';
 import { acceptanceOrigin,invitationHash,acceptanceEvidence,acceptedPdf,fulfilAcceptance,prepareAcceptanceInvitation } from '../lib/introducerAgreementAcceptance.js';
 import { ACCEPTANCE_TEXT,AUTHORITY_TEXT } from '../lib/introducerAgreementConsent.js';
 import { agreementAcceptanceNotifier,agreementMail } from '../lib/introducerAgreementEmail.js';
-import { hash } from '../lib/introducerGoogleAgreementTerms.js';
+import { hash,termsHash } from '../lib/introducerGoogleAgreementTerms.js';
 import { getRootDestination } from '../lib/rootNavigator.js';
 import { POST } from '../app/api/introducer-agreement/accept/route.js';
 import { loadAgreementState } from '../lib/introducerGoogleAgreementServer.js';
@@ -117,14 +117,30 @@ test('identity, matching email, date, consent and organisation authority are req
   assert.equal(acceptanceEvidence({...evidence(),organisation:'',authority:false},terms.contact_email).authority,false);
 });
 test('invitation creation stores only a random token hash and reuses the frozen review copy',async()=>{
-  const bytes=Buffer.from('%PDF-synthetic');let saved;
+  const pdf=await PDFDocument.create();pdf.addPage();
+  const bytes=Buffer.from(await pdf.save());let saved,claims=0,active=[],stored;
   const review={pdf_base64:bytes.toString('base64'),pdf_sha256:hash(bytes),source_revision:'v1'};
-  const db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:review})})})}),rpc:async(name,args)=>{assert.equal(name,'prepare_introducer_acceptance');saved=args;return{};}};
-  const link=await prepareAcceptanceInvitation(db,{reviewSnapshot:()=>{throw Error('must not re-export an existing review');}},{id:randomUUID()},'https://preview.example.test');
+  stored=review;
+  const agreement={id:randomUUID(),status:'sent',version:1,terms_snapshot:terms,terms_hash:termsHash(terms),document_id:'doc'};
+  const approval={agreement_id:agreement.id,version:1,recipient:terms.contact_email,terms_hash:agreement.terms_hash,
+    document_id:'doc',source_revision:'v1',pdf_sha256:review.pdf_sha256};
+  const db={from:table=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:table==='introducer_agreement_pdf_approvals'?approval:review}),single:async()=>({data:stored}),
+    gt:()=>({limit:()=>({data:active})})})})}),rpc:async(name,args)=>{assert.equal(name,'prepare_introducer_acceptance');saved=args;return{};}};
+  const prepare=()=>prepareAcceptanceInvitation(db,{verifyPrivateDraft:async()=>({version:'v1'}),reviewSnapshot:()=>{throw Error('must not re-export an existing review');}},
+    agreement,'https://preview.example.test',async()=>{claims++;});
+  const link=await prepare();
+  const original=saved;
+  active=[{}];await assert.rejects(prepare(),/Active invitation/);assert.equal(claims,1);
+  active=[];stored={...review,pdf_base64:'bad'};await assert.rejects(prepare(),/integrity/);
+  saved=original;
   const url=new URL(link),token=url.hash.slice(1);
   assert.equal(url.pathname,'/introducer-agreement/accept');assert.equal(url.search,'');assert.equal(token.length,43);
   assert.equal(saved.p_token_hash,invitationHash(token));assert.equal(JSON.stringify(saved).includes(token),false);
-  assert.deepEqual(saved.p_pdf,review);
+  assert.deepEqual(saved.p_pdf,{pdf_sha256:review.pdf_sha256,source_revision:'v1'});
+  for(const key of Object.keys(approval)){
+    const original=approval[key];approval[key]='changed';
+    await assert.rejects(prepare(),/approve the final PDF/);approval[key]=original;
+  }
 });
 test('forward retirement preserves legacy accepted agreements and return audit rows exactly',async()=>{
   const db=new PGlite();try {
@@ -139,6 +155,8 @@ test('forward retirement preserves legacy accepted agreements and return audit r
     const before=(await db.query('select * from organisation_introducer_agreements')).rows;
     const returns=(await db.query('select * from introducer_google_agreement_returns')).rows;
     await db.exec(fs.readFileSync('supabase/migrations/20261006_introducer_direct_acceptance.sql','utf8'));
+    await db.exec(fs.readFileSync('supabase/migrations/20261216181500_private_agreement_pdf_approval.sql','utf8'));
+    assert.equal((await db.query('select count(*)::int n from introducer_agreement_pdf_approvals')).rows[0].n,0);
     assert.deepEqual((await db.query('select * from organisation_introducer_agreements')).rows,before);
     assert.deepEqual((await db.query('select * from introducer_google_agreement_returns')).rows,returns);
     assert.equal((await db.query('select count(*)::int n from introducer_agreement_acceptances')).rows[0].n,0);
