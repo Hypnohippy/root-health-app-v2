@@ -1080,8 +1080,6 @@ useEffect(() => {
 
   const orgId = membership.organisation_id;
 
-localStorage.setItem("root_profile_key_v1", membership.profile_key);
-
 localStorage.setItem(
   "root_hr_org_v1",
   JSON.stringify({

@@ -84,7 +84,7 @@ function MiniInsightCard({
 }
 
 export default function Home() {
-  const { identity } = useRoot();
+  const { identity, loading: identityLoading } = useRoot();
   const [journey, setJourney] = useState(null);
   const [userName, setUserName] = useState("");
 
@@ -250,27 +250,19 @@ checkUser();
       }
     }
   }, []);
+  const personalSubscriptionActive = !identityLoading && identity?.personal?.accessSource === "subscription";
+  const selectedMembership = identityLoading ? null : identity?.organisationContext?.activeMembership;
+  const employeeMembership =
+    !personalSubscriptionActive && selectedMembership?.role === "employee"
+      ? selectedMembership
+      : null;
+
   useEffect(() => {
   let cancelled = false;
 
   async function loadEmployeeProgramme() {
     setProgrammeLoading(true);
     setEmployeeProgramme(null);
-
-    /*
-     * Private personal users have no organisation membership.
-     *
-     * HR and organisation administrators must not receive the
-     * employee continuation card because they manage the
-     * organisation through Workplace mode.
-     */
-    const memberships = Array.isArray(identity?.organisations)
-      ? identity.organisations
-      : [];
-
-    const employeeMembership = memberships.find(
-      (membership) => membership?.role === "employee"
-    );
 
     if (!employeeMembership?.organisation_id) {
       if (!cancelled) {
@@ -347,7 +339,7 @@ checkUser();
   return () => {
     cancelled = true;
   };
-}, [identity]);
+}, [employeeMembership]);
 
   useEffect(() => {
   const load = async () => {
@@ -587,7 +579,20 @@ checkUser();
 
           <p style={styles.welcome}>{adaptiveGreeting}</p>
 
-{!programmeLoading && employeeProgramme && (
+{personalSubscriptionActive && (
+  <section style={styles.employeeProgrammeCard}>
+    <div style={styles.employeeProgrammeHeader}>
+      <h2 style={styles.employeeProgrammeTitle}>Root Personal</h2>
+      <span style={styles.employeeProgrammeStatus}>Subscription active</span>
+    </div>
+    <p style={styles.employeeProgrammeText}>
+      Your Personal subscription keeps your access and history with you whichever organisation you select.
+    </p>
+  </section>
+)}
+
+{!programmeLoading && employeeProgramme &&
+  employeeProgramme.organisation.id === employeeMembership?.organisation_id && (
   <section style={styles.employeeProgrammeCard}>
     <div style={styles.employeeProgrammeHeader}>
       <div>

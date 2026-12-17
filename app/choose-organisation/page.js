@@ -186,21 +186,21 @@ export default function ChooseOrganisationPage() {
       role ===
       "organisation_admin"
     ) {
-      return "Organisation Admin";
+      return "Organisation Admin · Workplace administration";
     }
 
     if (
       role ===
       "hr_admin"
     ) {
-      return "HR Administrator";
+      return "HR Administrator · Workplace administration";
     }
 
     if (
       role ===
       "employee"
     ) {
-      return "Employee";
+      return "Employee · Personal access only";
     }
 
     if (
@@ -239,37 +239,6 @@ export default function ChooseOrganisationPage() {
      */
     setActiveOrganisation(
       membership.organisation_id
-    );
-
-    /*
-     * Keep the legacy organisation/profile
-     * storage in step with the central
-     * Root Identity while older pages
-     * still use these keys.
-     */
-    localStorage.setItem(
-      "root_profile_key_v1",
-      membership.profile_key
-    );
-
-    localStorage.setItem(
-      "root_profile_v1",
-      JSON.stringify({
-        profile_key:
-          membership.profile_key,
-
-        email:
-          membership.email ||
-          "",
-
-        name:
-          membership.name ||
-          "",
-
-        department:
-          membership.department ||
-          "",
-      })
     );
 
     localStorage.setItem(
@@ -480,7 +449,9 @@ export default function ChooseOrganisationPage() {
                         .continueText
                     }
                   >
-                    Continue →
+                    {membership.role === "hr_admin" || membership.role === "organisation_admin"
+                      ? "Choose Personal or Workplace →"
+                      : "Continue to Personal →"}
                   </span>
                 </button>
               );
