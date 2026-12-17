@@ -1,5 +1,7 @@
 "use client";
 
+import usePersonalFeedback from "../../components/usePersonalFeedback";
+
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import MindJourney from "./MindJourney";
@@ -448,6 +450,7 @@ function buildNextStep({ situation, automaticThought, emotion }) {
   return `For the next few minutes, treat ${emotion.toLowerCase()} as information rather than instruction. Slow down, reduce pressure, and choose one small grounded action.`;
 }
 export default function MindPage() {
+  const feedback = usePersonalFeedback();
   const [historyVersion, setHistoryVersion] = useState(0);
   const [mindIdentity, setMindIdentity] = useState(null);
   const [identityLoading, setIdentityLoading] = useState(true);
@@ -796,10 +799,10 @@ const generatedReframe = buildReframe({
   };
 
   const saveEntry = async (entry) => {
+  feedback.clear();
+  setSaved(false);
   if (!mindIdentity?.profileKey) {
-    alert(
-      "Root could not identify the active profile. Please refresh the page and try again."
-    );
+    feedback.error("Root couldn’t verify your Personal profile. Please check your sign-in.");
     return false;
   }
 
@@ -825,7 +828,7 @@ const generatedReframe = buildReframe({
 
   if (error) {
     console.error("MIND SAVE ERROR:", error);
-    alert(error.message);
+    feedback.error("Root couldn’t save this Mind entry. Your input is still here. Please try again.");
     return false;
   }
 
@@ -908,6 +911,7 @@ const generatedReframe = buildReframe({
   <Nav />
 
   <main style={styles.page}>
+        {feedback.notice}
         <section style={styles.shell}>
           <div style={styles.glow} />
 
@@ -1002,13 +1006,12 @@ const generatedReframe = buildReframe({
           return;
         }
 
+        feedback.clear();
+        setSaved(false);
         setBaselineScore(String(score));
 
        if (!mindIdentity?.profileKey) {
-  alert(
-    "Root could not identify the active profile. Please refresh the page and try again."
-  );
-  setBaselineScore("");
+  feedback.error("Root couldn’t verify your Personal profile. Please check your sign-in.");
   return;
 }
 
@@ -1032,8 +1035,7 @@ const { error } = await supabase
   ]);
 
         if (error) {
-          alert(error.message);
-          setBaselineScore("");
+          feedback.error("Root couldn’t save this Mind entry. Your input is still here. Please try again.");
           return;
         }
 
@@ -1239,8 +1241,11 @@ const { error } = await supabase
     <button
       key={score}
       type="button"
-      style={styles.scoreButton}
+      style={{ ...styles.scoreButton, outline: postInterventionScore === String(score) ? "2px solid #284736" : undefined }}
+      aria-pressed={postInterventionScore === String(score)}
+      disabled={saving}
       onClick={async () => {
+        setPostInterventionScore(String(score));
         const beforeScore = Number(baselineScore);
         const afterScore = Number(score);
         const improvement = beforeScore - afterScore;
@@ -1256,12 +1261,11 @@ const { error } = await supabase
             next_step: `Before: ${beforeScore}/10. After: ${afterScore}/10. Improvement: ${improvement} points.`,
           });
 
-          if (entrySaved) {
-            await interventionLifecycleRef.current.completeActive({
+          if (!entrySaved) return;
+          await interventionLifecycleRef.current.completeActive({
               afterScore,
               userObservation: "Completed the guided Panic Reset journey.",
             });
-          }
 
           if (improvement > 0) {
             setRecoverySavedMessage(
@@ -1279,10 +1283,8 @@ const { error } = await supabase
             );
           }
         } catch (err) {
-          console.log("Post-intervention measurement failed:", err);
-          setRecoverySavedMessage(
-            "Root recorded your response but could not confirm the save."
-          );
+          feedback.error("Root couldn’t confirm the full measurement. Check your Mind history before trying again.");
+          return;
         }
 
         setTimeout(() => {

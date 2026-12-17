@@ -33,7 +33,8 @@ export default function AuthGate({ children }) {
     setRedirecting(false);
   }, [identity, loading, pathname, router]);
 
-  if (loading || redirecting) {
+  const destination = !loading && getRootDestination(identity, pathname);
+  if (loading || redirecting || (destination && destination !== pathname)) {
     return (
       <main style={styles.loadingPage}>
         <div style={styles.loadingCard}>

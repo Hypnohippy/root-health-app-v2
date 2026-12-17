@@ -1,5 +1,9 @@
 "use client";
 
+import usePersonalFeedback from "../../components/usePersonalFeedback";
+
+import usePersonalJourney from "../../components/usePersonalJourney";
+
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
 import Nav from "../../components/Nav";
@@ -43,6 +47,8 @@ const questions = [
   ["burnout_score", "Burnout", "0 = none, 10 = severe"],
 ];
 export default function AssessmentPage() {
+  const feedback = usePersonalFeedback();
+  const guide = usePersonalJourney("assessment");
   const [scores, setScores] = useState({
     stress_score: 5,
     sleep_score: 5,
@@ -85,116 +91,25 @@ export default function AssessmentPage() {
   const saveAssessment = async () => {
     if (saving) return;
 
+    feedback.clear();
     setSaving(true);
     setSaved(false);
     setInterventionReflection(null);
     setReflectionAcknowledged(false);
 
-  const activeExperience =
-  localStorage.getItem("root_active_experience_v1") ||
-  "personal";
-
-const organisation = JSON.parse(
-  localStorage.getItem("root_organisation_v1") || "{}"
-);
-
-let profileKey = null;
-let organisationId =
-  organisation.organisation_id || null;
-
-if (activeExperience === "workplace") {
-  profileKey =
-    organisation.profile_key ||
-    localStorage.getItem("root_profile_key_v1") ||
-    null;
-} else {
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    console.error(
-      "ASSESSMENT IDENTITY ERROR:",
-      userError
-    );
-
-    alert(
-      "Root could not confirm your personal profile."
-    );
-
+  const activeExperience = guide.identity?.activeExperience;
+  const membership = guide.identity?.organisationContext?.activeMembership;
+  const workplace = activeExperience === "workplace" && !guide.active;
+  const personal = await resolvePersonalRootContext({ client: supabase });
+  const profileKey = workplace ? membership?.profile_key : personal.context?.profileKey;
+  const organisationId = workplace ? membership?.organisation_id : null;
+  if (!profileKey || (workplace ? !organisationId :
+      personal.context?.userId !== guide.identity?.user?.id ||
+      profileKey !== guide.identity?.personal?.profileKey)) {
+    feedback.error("Root could not confirm your profile. Please check your account and try again.");
     setSaving(false);
     return;
   }
-
-  const resolvedPersonal = await resolvePersonalRootContext({ client: supabase });
-  const existingPersonalProfile = resolvedPersonal.ok
-    ? resolvedPersonal.context.profile
-    : null;
-  const profileError =
-    resolvedPersonal.reason === "profile_lookup_error"
-      ? resolvedPersonal.error
-      : null;
-
-  if (profileError) {
-    console.error(
-      "PERSONAL PROFILE ERROR:",
-      profileError
-    );
-
-    alert(
-      "Root could not find your personal profile."
-    );
-
-    setSaving(false);
-    return;
-  }
-
-  let personalProfile = existingPersonalProfile;
-
-  if (!personalProfile) {
-    const profileKey = crypto.randomUUID();
-    const userName =
-      user.user_metadata?.name ||
-      user.user_metadata?.full_name ||
-      "";
-
-    const {
-      data: createdProfile,
-      error: profileCreateError,
-    } = await supabase
-      .from("profiles")
-      .insert({
-        user_id: user.id,
-        profile_key: profileKey,
-        name: userName,
-        email: user.email || "",
-        orientation_completed: false,
-      })
-      .select("profile_key, organisation_id")
-      .single();
-
-    if (profileCreateError || !createdProfile?.profile_key) {
-      console.error(
-        "PERSONAL PROFILE CREATION ERROR:",
-        profileCreateError
-      );
-
-      alert(
-        "Root could not create your personal profile."
-      );
-
-      setSaving(false);
-      return;
-    }
-
-    personalProfile = createdProfile;
-  }
-
-  profileKey = personalProfile.profile_key;
-
-  organisationId = null;
-}
 /*
  * ROOT ASSESSMENT TYPE
  *
@@ -227,7 +142,7 @@ if (organisationId) {
     .is("organisation_id", null)
     .limit(1);
   if (baselineLookupError) {
-    alert("Root could not confirm whether this is your first assessment. Please try again.");
+    feedback.error("Root could not confirm whether this is your first assessment. Please try again.");
     setSaving(false);
     return;
   }
@@ -245,10 +160,7 @@ if (organisationId) {
     if (error) {
   console.error("ASSESSMENT SAVE ERROR:", error);
 
-  alert(
-    error.message ||
-      "Something went wrong saving this check-in."
-  );
+  feedback.error("Root couldn’t save this Check-In. Your answers are still here. Please try again.");
 
   setSaving(false);
   return;
@@ -270,56 +182,8 @@ if(activeExperience==="workplace" && assessmentType==="checkin" && organisationI
   }catch{ /* The ordinary check-in is saved even if reflection is unavailable. */ }
 }
 
-if (typeof window !== "undefined") {
-  const params = new URLSearchParams(
-    window.location.search
-  );
-
-  const fromOrientation =
-    params.get("from") === "orientation";
-
-  if (fromOrientation) {
-    /*
-     * Mark the actual profile that completed
-     * this assessment as orientation complete.
-     */
-
-    const {
-      error: orientationError,
-    } = await supabase
-      .from("profiles")
-      .update({
-        orientation_completed: true,
-      })
-      .eq("profile_key", profileKey);
-
-    if (orientationError) {
-      console.error(
-        "ORIENTATION COMPLETION ERROR:",
-        orientationError
-      );
-
-      alert(
-        "Your wellbeing picture was saved, but Root could not complete your onboarding. Please try again."
-      );
-
-      setSaving(false);
-      return;
-    }
-
-    localStorage.setItem(
-      "root_orientation_complete_v1",
-      "true"
-    );
-
-    setTimeout(() => {
-      window.location.href =
-        "/onboarding-complete";
-    }, 900);
-  }
-}
-
 setSaving(false);
+await guide.advance();
   };
 
   return (
@@ -327,6 +191,7 @@ setSaving(false);
       <Nav />
 
       <main style={styles.page}>
+        {feedback.notice}
         <section style={styles.shell}>
           <div style={styles.logoWrap}>
             <RootEnso size={92} />
@@ -396,11 +261,12 @@ setSaving(false);
                 opacity: saving ? 0.7 : 1,
               }}
               onClick={saveAssessment}
-              disabled={saving}
+              disabled={saving || guide.blocked}
             >
               {saving ? "Saving..." : "Save Root Check-In"}
             </button>
 
+            {guide.panel}
             {saved && (
               <p style={styles.savedText}>
                 Saved. Root can now use this as part of your progress picture.

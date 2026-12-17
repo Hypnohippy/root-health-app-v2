@@ -1,5 +1,7 @@
 "use client";
 
+import usePersonalJourney from "../../components/usePersonalJourney";
+
 import { useEffect, useMemo, useState } from "react";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
@@ -39,6 +41,8 @@ function formatDate(value) {
 }
 
 export default function InsightsPage() {
+  const guide = usePersonalJourney("insights");
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [bodySignals, setBodySignals] = useState([]);
   const [mindEntries, setMindEntries] = useState([]);
@@ -51,7 +55,13 @@ export default function InsightsPage() {
   const [latestTrackerActivity, setLatestTrackerActivity] = useState(null);
 
  useEffect(() => {
-  const stored = localStorage.getItem("root_journey_v1");
+  if (guide.active) {
+    const progress = { currentStage: "insights" };
+    setJourney(progress);
+    loadInsights(progress);
+    return;
+  }
+  const stored = localStorage.getItem("root_journey_v1:" + guide.identity.user.id);
   let storedJourney = null;
 
   if (stored) {
@@ -70,6 +80,7 @@ export default function InsightsPage() {
 
   if (!result.ok) {
     console.error("INSIGHTS PERSONAL KNOWLEDGE ERROR:", result.reason);
+    setLoadFailed(true);
     setLoading(false);
     return;
   }
@@ -312,6 +323,9 @@ const wellbeingProgress = useMemo(() => {
     };
   }, [bodySignals, mindEntries, journalEntries]);
 
+  if (loadFailed) return <RootAtmosphere type="reflection"><Nav /><main style={styles.page}>
+    <p role="alert">Root couldn’t load your Insights. Your progress is unchanged.</p>
+    <a href="/insights">Try again</a></main></RootAtmosphere>;
   if (loading) {
     return (
       <RootAtmosphere type="reflection">
@@ -340,19 +354,18 @@ const wellbeingProgress = useMemo(() => {
             A gentle pattern map built from your body signals, mind tools, and journal reflections.
           </p>
     
-          {journey?.currentStage === "insights" && (
+          {guide.active && (
   <div style={styles.journeyReveal}>
     <p style={styles.journeyLabel}>
       Your first Root journey
     </p>
 
     <h2 style={styles.journeyTitle}>
-      Root is beginning to connect the signals from your journey.
+      Explore what Root can show you.
     </h2>
 
     <p style={styles.journeyText}>
-      Your body signals, emotional reflections, nervous system patterns,
-      and support tools are beginning to form a gentle wellbeing map.
+      As you save observations, this is where you can revisit them and look for patterns.
     </p>
   </div>
 )}
@@ -478,14 +491,14 @@ const wellbeingProgress = useMemo(() => {
               mind tools, and journal reflections together.
             </p>
           </div>
-                {journey?.currentStage === "insights" && (
+                {guide.active && (
   <div style={styles.completePanel}>
     <p style={styles.completeLabel}>
-      Root journey complete
+      Your first Insights
     </p>
 
     <h2 style={styles.completeTitle}>
-      Your Root homepage is ready.
+      Ready to enter your Root homepage?
     </h2>
 
     <p style={styles.completeText}>
@@ -496,30 +509,10 @@ const wellbeingProgress = useMemo(() => {
       and recovery journey over time.
     </p>
 
-    <a
-      href="/"
-      style={styles.completeButton}
-      onClick={() => {
-        const updatedJourney = {
-          ...journey,
-          completedInsights: true,
-          onboardingComplete: true,
-          currentStage: "complete",
-        };
-
-        localStorage.setItem(
-          "root_journey_v1",
-          JSON.stringify(updatedJourney)
-        );
-
-        localStorage.setItem(
-          "root_orientation_complete_v1",
-          "true"
-        );
-      }}
-    >
-      Enter My Root Homepage →
-    </a>
+    {guide.panel}
+    <button type="button" disabled={guide.blocked} style={styles.completeButton} onClick={guide.advance}>
+      Finish my journey and enter Root →
+    </button>
   </div>
 )}
         </section>

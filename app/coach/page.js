@@ -1,5 +1,8 @@
 "use client";
 
+import { buildBodyCoachHandoff } from "../../lib/bodySignalModel";
+import usePersonalJourney from "../../components/usePersonalJourney";
+
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { loadPersonalRootKnowledge } from "../../lib/personalKnowledgeService";
@@ -136,6 +139,7 @@ function buildWelcome(name, history = [], mindEntries = [], journalEntries = [])
 }
 
 export default function CoachPage() {
+  const guide = usePersonalJourney("coach");
   const { identity } = useRoot();
   const [profileKey, setProfileKey] = useState(null);
   const [personalKnowledge, setPersonalKnowledge] = useState(null);
@@ -156,7 +160,7 @@ export default function CoachPage() {
   const [breathPhase, setBreathPhase] = useState("inhale");
   const [emotionalState, setEmotionalState] = useState("steady");
   const [journey, setJourney] = useState(null);
-  const [showJourneyNext, setShowJourneyNext] = useState(false);
+  const showJourneyNext = guide.done;
   const [isMobile, setIsMobile] = useState(false);
   const [pendingJournalSave, setPendingJournalSave] = useState(null);
    useEffect(() => {
@@ -185,7 +189,7 @@ export default function CoachPage() {
   useEffect(() => {
   const load = async () => {
   if (!identity?.personal?.profileKey) return;
-  const storedJourney = localStorage.getItem("root_journey_v1");
+  const storedJourney = localStorage.getItem("root_journey_v1:" + identity.user.id);
 
 let parsedJourney = null;
 
@@ -210,6 +214,16 @@ if (storedJourney) {
       const displayName =
         profileData?.name || result.knowledge.person?.name || "";
       const rows = projection.promptEvidence.bodySignals;
+      if (guide.active) {
+        try {
+          const savedId = sessionStorage.getItem("root_body_handoff:" + identity.user.id);
+          const saved = rows.find(row => String(row.id) === savedId);
+          if (saved) {
+            parsedJourney = buildBodyCoachHandoff(saved);
+            setJourney(parsedJourney);
+          }
+        } catch { /* A private exercise needs no recorded observation. */ }
+      }
       const recentMind = projection.promptEvidence.mindEntries;
       const journalRows = projection.promptEvidence.journalEntries;
 
@@ -535,6 +549,7 @@ if (!previousUserMessage) {
       });
 
      const json = await res.json();
+      if (!res.ok || !json.reply?.trim()) throw new Error("Coach reply unavailable");
 
       const acknowledgementSaved = await persistInvestigationAcknowledgement(
         json.investigationAcknowledgement
@@ -564,28 +579,14 @@ const escalation = json.coachEscalation || null;
          coachEscalation: escalation,
 },
       ]);
+      await guide.advance();
     } catch (error) {
+      setInput(current => current || clean);
       setMessages((prev) => [
         ...prev,
         { role: "coach", content: "Something interrupted my response, but I’m still here." },
       ]);
     }
-if (journey && journey.currentStage === "coach") {
-  setShowJourneyNext(true);
-
-  const updatedJourney = {
-    ...journey,
-    completedCoach: true,
-    currentStage: "journal",
-  };
-
-  localStorage.setItem(
-    "root_journey_v1",
-    JSON.stringify(updatedJourney)
-  );
-
-  setJourney(updatedJourney);
-}
     setThinking(false);
     setVoiceState("ready");
   };
@@ -1234,6 +1235,7 @@ setVoiceEnergy(0);
         <section style={isMobile ? { ...styles.shell, ...styles.shellMobile } : styles.shell}>
           <div style={styles.glow} />
           <div style={styles.softOrbGlow} />
+          {!guide.done && guide.panel}
 
          <div style={styles.header}>
  
