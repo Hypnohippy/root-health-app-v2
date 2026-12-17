@@ -15,6 +15,7 @@ export default function Nav() {
   const personalLinks = [
     { href: "/", label: "Home" },
     { href: "/coach", label: "Coach" },
+    { href: "/safety", label: "Safety & Support" },
     { href: "/assessment", label: "Check-In" },
     { href: "/playbook", label: "Playbook" },
     { href: "/journal", label: "Journal" },
@@ -200,6 +201,9 @@ const styles = {
     transform: "translateX(-50%)",
     zIndex: 999,
     width: "min(360px, calc(100% - 28px))",
+    boxSizing: "border-box",
+    maxHeight: "calc(100dvh - 90px)",
+    overflowY: "auto",
     padding: "14px",
     display: "grid",
     gap: "8px",

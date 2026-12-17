@@ -4,7 +4,7 @@ import { useState } from "react";
 import { nations, supportFor, topics } from "../lib/supportDirectory.js";
 
 const field = { maxWidth: "100%", padding: "9px", borderRadius: 12, background: "#fff", color: "#284635", border: "1px solid #acbdb2", font: "inherit" };
-const box = { boxSizing:"border-box", width:"100%", minWidth:0, textAlign: "left", color: "#263e34", fontSize: 15, lineHeight: 1.55, margin: "12px 0", padding: "12px 16px", borderRadius: 18, background: "rgba(255,255,255,.84)", overflowWrap: "anywhere" };
+const box = { boxSizing:"border-box", width:"100%", minWidth:0, textAlign: "left", color: "#263e34", fontSize: 16, lineHeight: 1.55, margin: "12px 0", padding: "12px 16px", borderRadius: 18, background: "rgba(255,255,255,.84)", overflowWrap: "anywhere" };
 
 export default function SupportOptions({ topic = "", directory = false, onSelection }) {
   const [chosen, choose] = useState(topic);
@@ -34,8 +34,8 @@ export default function SupportOptions({ topic = "", directory = false, onSelect
         <strong>{item.name}</strong> · {item.purpose}<br/>
         {item.phone && <><a style={{color:"inherit",fontWeight:700}} href={"tel:"+item.phone.replaceAll(" ","")} aria-label={"Call "+item.name+" on "+item.phone}>{item.phone}</a>{" · "}</>}
         <a style={{color:"inherit"}} href={item.website} rel="noopener noreferrer" target="_blank">{item.phone ? "Website" : "Find your local service"} ↗</a><br/>
-        <small>{item.regions.length === nations.length ? "UK" : item.regions.join(", ")} · {item.hours}</small>
-        {directory && <small style={{display:"block"}}>Checked {item.verified} · Holiday hours can vary.</small>}
+        <small style={{fontSize:15}}>{item.regions.length === nations.length ? "UK" : item.regions.join(", ")} · {item.hours}</small>
+        {directory && <small style={{display:"block",fontSize:15}}>Checked {item.verified} · Holiday hours can vary.</small>}
       </div>)}
     </div>
   </section>;
