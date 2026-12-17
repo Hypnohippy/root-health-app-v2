@@ -466,6 +466,7 @@ const { error } = await supabase.from("journal_entries").insert([
 )}
             <p style={styles.kicker}>Root Reflection</p>
             <h1 style={styles.title}>Journal</h1>
+            <a href="/safety#support" target="_blank" rel="noreferrer" style={{color:"inherit"}}>Find support if you’d like to talk to someone ↗</a>
             <p style={styles.subtitle}>
               A softer way to unload, notice patterns, and give your mind somewhere safe to land.
             </p>

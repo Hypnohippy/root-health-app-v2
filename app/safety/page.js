@@ -1,3 +1,4 @@
+import SupportOptions from "../../components/SupportOptions";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
@@ -23,6 +24,13 @@ export default function SafetyPage() {
           </p>
 
           <div style={styles.card}>
+            <h2 style={styles.sectionTitle}>If there’s immediate danger</h2>
+            <p style={styles.text}>Call emergency services now. Outside the UK use your local emergency number. Root cannot call for you.</p>
+            <SupportOptions topic="emergency" />
+            <SupportOptions directory />
+          </div>
+
+          <div style={styles.card}>
             <h2 style={styles.sectionTitle}>What Root is</h2>
             <p style={styles.text}>
               Root is a reflective wellbeing platform designed to help users slow
@@ -40,14 +48,6 @@ export default function SafetyPage() {
             </p>
           </div>
 
-          <div style={styles.card}>
-            <h2 style={styles.sectionTitle}>If you are in crisis</h2>
-            <p style={styles.text}>
-              If you feel unsafe, at risk of harming yourself, or unable to stay
-              safe, please contact emergency services, NHS 111, Samaritans
-              (116 123 in the UK), your GP, or a trusted person immediately.
-            </p>
-          </div>
 
           <div style={styles.card}>
             <h2 style={styles.sectionTitle}>AI guidance & limitations</h2>

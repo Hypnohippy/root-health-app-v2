@@ -4,6 +4,12 @@ import { buildRootCoachInvestigationPolicy } from "../../../lib/rootCoachInvesti
 import { formatHealthContextForPrompt } from "../../../lib/personalHealthContext.js";
 import { summariseStructuredBodyObservation } from "../../../lib/bodySignalModel.js";
 import { buildTrackerCoachContext } from "../../../lib/trackerEvidenceContext.js";
+import { WORKPLACE_SUPPORT_INSTRUCTIONS } from "../../../lib/workplaceSupportSafety.js";
+import {
+  readLimitedRealtimeBody,
+  realtimeSessionSecurityResponse,
+  requireRealtimeProfileOwner,
+} from "../../../lib/realtimeSessionSecurity.js";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -69,14 +75,20 @@ function summariseSharedKnowledge(knowledge = null) {
 }
 
 export async function POST(req) {
+  let body;
+  try {
+    body = await readLimitedRealtimeBody(req);
+    await requireRealtimeProfileOwner({ request: req, profileKey: body.profileKey });
+  } catch (error) {
+    return realtimeSessionSecurityResponse(error);
+  }
+
   try {
     const apiKey = process.env.OPENAI_API_KEY;
 
     if (!apiKey) {
       return new Response("Missing OPENAI_API_KEY", { status: 500 });
     }
-
-    const body = await req.json();
 
     const {
   sdp,
@@ -154,6 +166,7 @@ Next step: ${latestThoughtEntry.thought_next_step || ""}`
 
     const rootVoicePrompt = `
 You are Root Voice, the spoken version of Root Coach.
+${WORKPLACE_SUPPORT_INSTRUCTIONS}
 ${buildRootCoachInvestigationPolicy({ profile, discovery: personalKnowledge?.discovery })}
 You do not have vision.
 You cannot see the user's room, background, face, objects, weather, flowers, parks, bicycles, documents, or surroundings.
@@ -361,8 +374,10 @@ Sound like a calm, emotionally regulated human being.
   threshold: 0.82,
   prefix_padding_ms: 900,
   silence_duration_ms: 3200,
-  create_response: false,
-  interrupt_response: false,
+            // Transcribed user turns are evaluated by the browser safety gate
+            // before it explicitly requests an ordinary assistant response.
+            create_response: false,
+  interrupt_response: true,
 },
   },
          output: {
@@ -383,15 +398,23 @@ Sound like a calm, emotionally regulated human being.
 
     const answer = await response.text();
 
+    if (!response.ok) {
+      return Response.json({ error: "Root Voice could not start. Please try again." }, {
+        status: 502,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
     return new Response(answer, {
       status: response.status,
       headers: {
         "Content-Type": "application/sdp",
       },
     });
-  } catch (error) {
-    return new Response(error?.message || "Realtime session failed", {
+  } catch {
+    return Response.json({ error: "Root Voice could not start. Please try again." }, {
       status: 500,
+      headers: { "Cache-Control": "no-store" },
     });
   }
 }

@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { loadPersonalRootKnowledge } from "../../lib/personalKnowledgeService";
+import SupportOptions from "../../components/SupportOptions";
+import { asksForContact, supportTopic } from "../../lib/supportDirectory.js";
+import { safeCoachText } from "../../lib/workplaceSupportSafety.js";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
 import RootAtmosphere from "../../components/RootAtmosphere";
@@ -22,6 +25,10 @@ import {
   persistPersonalPlaybookTracker,
 } from "../../lib/voicePlaybookAction";
 import { isTrackerCreationRequest } from "../../lib/playbookTrackerDefinition";
+import {
+  buildWorkplaceSupportSafetyReply,
+  classifyWorkplaceSupportSafety,
+} from "../../lib/workplaceSupportSafety";
 import {
   ALLERGY_CLARIFICATION_PROMPT,
   classifyAllergyClarificationAnswer,
@@ -182,6 +189,43 @@ export default function CoachPage() {
   const pendingFoodClarificationRef = useRef(false);
   const latestAssistantTranscriptRef = useRef("");
   const personalKnowledgeRef = useRef(null);
+  const voiceSafetyHistoryRef = useRef([]);
+  const [voiceSupport, setVoiceSupport] = useState("");
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const voiceResetTimer = useRef(null);
+  const supportSpeech = useRef(null);
+  const cancelSupportSpeech = () => {
+    if (!supportSpeech.current) return;
+    supportSpeech.current = null;
+    window.speechSynthesis?.cancel();
+  };
+  const speakSupport = (text) => {
+    // Fixed prompts only, with no disclosure or contact details sent to a speech service.
+    try {
+      cancelSupportSpeech();
+      const synth = window.speechSynthesis;
+      const voice = synth?.getVoices().find(v => v.localService && /^en[-_]GB/i.test(v.lang));
+      if (!voice || synth.speaking || synth.pending) return;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = voice;
+      utterance.onend = utterance.onerror = () => {
+        if (supportSpeech.current === utterance) supportSpeech.current = null;
+      };
+      supportSpeech.current = utterance;
+      synth.speak(utterance);
+    } catch {
+      // The same guidance is available visually, even without local synthesis.
+    }
+  };
+  useEffect(() => () => {
+    clearTimeout(voiceResetTimer.current);
+    stopVoiceSession();
+  }, [identity?.personal?.profileKey]);
+  useEffect(() => {
+    setVoiceSupport("");
+    setVoiceNotice("");
+    setVoiceTranscript("");
+  }, [identity?.personal?.profileKey]);
   useEffect(() => {
   const load = async () => {
   if (!identity?.personal?.profileKey) return;
@@ -193,14 +237,11 @@ if (storedJourney) {
   try {
     parsedJourney = JSON.parse(storedJourney);
     setJourney(parsedJourney);
-  } catch (err) {
-    console.log(err);
-  }
+  } catch {}
 }
       const result = await loadPersonalRootKnowledge({ journey: parsedJourney });
 
       if (!result.ok) {
-        console.error("COACH PERSONAL KNOWLEDGE ERROR:", result.reason);
         return;
       }
 
@@ -267,9 +308,7 @@ if (pendingCoachContext) {
 
     localStorage.removeItem("root_pending_coach_context_v1");
     return;
-  } catch (error) {
-    console.log("Pending coach context failed:", error);
-  }
+  } catch {}
 }
      const baseWelcome = buildWelcome(
   displayName,
@@ -396,6 +435,33 @@ if (
     const clean = String(text || "").trim();
     if (!clean || thinking) return;
     const lowerClean = clean.toLowerCase();
+
+    // Run the same deterministic safety gate before any investigation event is
+    // persisted or any ordinary coach request is sent. The API repeats this
+    // check as a server-side safeguard.
+    const typedSafety = classifyWorkplaceSupportSafety({
+      message: clean,
+      recentUserMessages: messages.filter((item) => item?.role === "user").map((item) => item?.content),
+    });
+    const topic = supportTopic(clean, typedSafety.level);
+    if (typedSafety.level === "routine" && asksForContact(clean)) {
+      setMessages(previous => [...previous, {role:"user", content:clean}, {
+        role:"coach", topic, content:"You can choose a service below. We can keep talking here, too.",
+      }]);
+      setInput("");
+      return;
+    }
+    if (typedSafety.level !== "routine") {
+      setPendingJournalSave(null);
+      setMessages((previous) => [
+        ...previous,
+        { role: "user", content: clean },
+        { role: "coach", content: buildWorkplaceSupportSafetyReply(typedSafety.level), safetyEscalation: true, topic },
+      ]);
+      setEmotionalState(typedSafety.level === "urgent" ? "crisis" : "distressed");
+      setInput("");
+      return;
+    }
 
 if (
   pendingJournalSave &&
@@ -529,7 +595,7 @@ if (!previousUserMessage) {
   journalEntries,
   personalKnowledge: investigationResult.knowledge,
   journey,
-  conversation: nextMessages.slice(-10),
+  conversation: messages.slice(-10),
   coachMode,
 }),
       });
@@ -561,6 +627,7 @@ const escalation = json.coachEscalation || null;
     `${json.reply ||
     "I’m here with you. Let’s slow this down and look at one thing at a time."}${json.investigationAcknowledgement && !acknowledgementSaved ? "\n\nRoot could not retain that acknowledgement safely, so it may need to check this evidence again later." : ""}`,
   reflectiveOptions: options,
+         topic: json.crisisMode ? "emergency" : topic || (json.reply?.includes("checked contact details") ? "listening" : ""),
          coachEscalation: escalation,
 },
       ]);
@@ -661,12 +728,16 @@ if (journey && journey.currentStage === "coach") {
   }, 8000);
 };
 const startVoiceSession = async () => {
+  if (peerConnectionRef.current) return;
+  clearTimeout(voiceResetTimer.current);
+  let pc;
   try {
+    setVoiceNotice("");
     setVoiceState("connecting");
     setVoiceTranscript("");
 
   
-    const pc = new RTCPeerConnection();
+    pc = new RTCPeerConnection();
     peerConnectionRef.current = pc;
 
     const audioElement = document.createElement("audio");
@@ -674,6 +745,7 @@ const startVoiceSession = async () => {
     audioElementRef.current = audioElement;
 
    pc.ontrack = (event) => {
+  if (peerConnectionRef.current !== pc) return;
   const stream = event.streams[0];
 
   audioElement.srcObject = stream;
@@ -713,6 +785,10 @@ const startVoiceSession = async () => {
       audio: true,
     });
 
+    if (peerConnectionRef.current !== pc) {
+      mediaStream.getTracks().forEach(track => track.stop());
+      return;
+    }
     mediaStream.getTracks().forEach((track) => {
       pc.addTrack(track, mediaStream);
     });
@@ -720,9 +796,18 @@ const startVoiceSession = async () => {
     const dc = pc.createDataChannel("oai-events");
     dataChannelRef.current = dc;
 
+  const disconnected = () => {
+    if (dataChannelRef.current !== dc) return;
+    stopVoiceSession();
+    setVoiceNotice(previous => previous || "Voice was interrupted. You can restart it or keep typing here.");
+  };
+  dc.onclose = disconnected;
+  dc.onerror = disconnected;
+  pc.onconnectionstatechange = () => {
+    if (["failed", "disconnected", "closed"].includes(pc.connectionState)) disconnected();
+  };
   dc.onopen = () => {
-  console.log("VOICE CHANNEL OPEN");
-
+  if (dataChannelRef.current !== dc) return;
   setVoiceState("listening");
 
   dc.send(
@@ -750,19 +835,64 @@ const startVoiceSession = async () => {
 };
 
 dc.onmessage = async (event) => {
+  if (dataChannelRef.current !== dc) return;
   try {
     const message = JSON.parse(event.data);
+    if (message.type === "conversation.item.input_audio_transcription.failed") {
+      setVoiceNotice("I couldn’t catch that. You can repeat it or type here.");
+      setVoiceState("listening");
+      return;
+    }
 
-    console.log(
-      "VOICE EVENT FULL:",
-      JSON.stringify(message, null, 2)
-    );
  if (
   message.type ===
   "conversation.item.input_audio_transcription.completed"
 ) {
- const transcript = message.transcript || "";
-  console.log("USER SAID:", transcript);
+ const transcript = message.transcript?.trim();
+  if (!transcript) {
+    setVoiceNotice("I couldn’t catch that. You can repeat it or type here.");
+    return;
+  }
+  setVoiceNotice("");
+  const voiceSafety = classifyWorkplaceSupportSafety({
+    message: transcript,
+    recentUserMessages: voiceSafetyHistoryRef.current,
+  });
+  setVoiceSupport(supportTopic(transcript, voiceSafety.level));
+  voiceSafetyHistoryRef.current = [...voiceSafetyHistoryRef.current, transcript].slice(-6);
+
+  // Realtime is configured not to auto-respond. Every completed user
+  // transcription reaches this deterministic local gate before any ordinary
+  // response, playbook action, or follow-up request is sent.
+  if (voiceSafety.level === "routine" && asksForContact(transcript)) {
+    setVoiceNotice("Choose a service below. We can keep talking here, too.");
+    speakSupport("I’ve put support options on screen. We can keep talking, too.");
+    setVoiceTranscript("");
+    if (dataChannelRef.current === dc) setVoiceState("listening");
+    return;
+  }
+  if (voiceSafety.level !== "routine") {
+    const safetyReply = buildWorkplaceSupportSafetyReply(voiceSafety.level);
+    pendingPlaybookSaveRef.current = null;
+    pendingPlaybookOfferRef.current = null;
+    pendingPlaybookConflictRef.current = null;
+    pendingFoodClarificationRef.current = false;
+    setEmotionalState(voiceSafety.level === "urgent" ? "crisis" : "distressed");
+    setMessages((prev) => [
+      ...prev,
+      { role: "user", content: transcript },
+      { role: "coach", content: safetyReply },
+    ]);
+    setVoiceTranscript("");
+    setVoiceNotice(safetyReply);
+    // The contact is displayed from the directory, never dictated by the model.
+    const spoken = voiceSafety.level === "urgent"
+      ? "Please call emergency services now if there’s immediate danger. The number is on screen. I’m here with you."
+      : "Thank you for telling me. Are you in immediate danger, or thinking of harming yourself or someone else right now?";
+    speakSupport(spoken);
+    setVoiceState("listening");
+    return;
+  }
 
   if (pendingPlaybookConflictRef.current) {
     const conflict = pendingPlaybookConflictRef.current;
@@ -875,10 +1005,6 @@ dc.onmessage = async (event) => {
       ...inferVoicePlaybookMeta(transcript, coachMode),
       userIntent: transcript,
     };
-    console.log(
-      "PLAYBOOK SAVE PENDING:",
-      pendingPlaybookSaveRef.current
-    );
   }
 
   const foodSafety = pendingFoodClarificationRef.current
@@ -914,7 +1040,9 @@ dc.onmessage = async (event) => {
 }
 
     if (message.type === "input_audio_buffer.speech_started") {
+      cancelSupportSpeech();
       setVoiceState("listening");
+      setVoiceTranscript("");
     }
 
     if (message.type === "response.audio.delta") {
@@ -925,22 +1053,21 @@ dc.onmessage = async (event) => {
       message.type === "response.audio_transcript.delta" ||
       message.type === "response.output_audio_transcript.delta"
     ) {
-      setVoiceTranscript(
-        (prev) => prev + (message.delta || "")
-      );
+      // Only display a completed transcript after checking contact details.
+      setVoiceState("speaking");
     }
 
     if (
   message.type === "response.audio_transcript.done" ||
   message.type === "response.output_audio_transcript.done"
 ) {
-  const assistantTranscript = message.transcript || "";
-  console.log(
-  "TRANSCRIPT EVENT:",
-  message.type,
-  assistantTranscript.substring(0, 120)
-);
-
+  const assistantTranscript = safeCoachText(message.transcript || "");
+  if (assistantTranscript !== (message.transcript || "")) {
+    setVoiceTranscript(assistantTranscript);
+    setVoiceSupport(previous => previous || "listening");
+    pendingPlaybookSaveRef.current = null;
+    return;
+  }
   setVoiceTranscript(assistantTranscript);
   latestAssistantTranscriptRef.current = assistantTranscript;
   if (!pendingPlaybookSaveRef.current) {
@@ -948,7 +1075,6 @@ dc.onmessage = async (event) => {
     if (offer) pendingPlaybookOfferRef.current = offer;
   }
 if (pendingPlaybookSaveRef.current && assistantTranscript.trim()) {
-  console.log("PLAYBOOK SAVE BLOCK ENTERED");
 
   const pending = pendingPlaybookSaveRef.current;
   const lowerAssistant = assistantTranscript.toLowerCase();
@@ -981,11 +1107,6 @@ if (pendingPlaybookSaveRef.current && assistantTranscript.trim()) {
   ) {
    const cleanPlaybookContent = cleanVoicePlaybookContent(assistantTranscript);
 
-    console.log("PLAYBOOK SAVE STARTING");
-
-    console.log("========== ABOUT TO SAVE ==========");
-console.log("PROFILE:", profileKey);
-console.log("PENDING:", pending);
    const { data: sessionData } = await supabase.auth.getSession();
    const accessToken = sessionData?.session?.access_token;
 
@@ -1001,13 +1122,6 @@ const saveResult = await persistVoicePlaybookEntry({
   category: pending.category,
   content: cleanPlaybookContent,
 });
-console.log("SAVE RESULT:", saveResult);
-
-console.log("PLAYBOOK SAVE RESPONSE:", {
-  profileKey,
-  result: saveResult,
-});
-
 if (saveResult.conflict) {
   pendingPlaybookConflictRef.current = {
     ...pending,
@@ -1030,8 +1144,6 @@ if (!saveResult.ok) {
   throw new Error(saveResult.error || "Playbook save failed.");
 }
 
-console.log("PLAYBOOK SAVE FINISHED");
-
 setMessages((prev) => [
   ...prev,
   {
@@ -1045,24 +1157,19 @@ dc.send(JSON.stringify({
   type: "response.create",
   response: { instructions: 'Say exactly: "Saved to your Playbook."' },
 }));
-  } else {
-    console.log(
-      "PLAYBOOK SAVE WAITING FOR USEFUL CONTENT:",
-      assistantTranscript
-    );
   }
 }
 }
-  if (message.type === "response.done") {
+if (message.type === "response.done") {
   setVoiceState("listening");
 }
-
 if (message.type === "error") {
-  console.error("Realtime error:", message);
-  setVoiceState("ready");
+  setVoiceState("listening");
+  setVoiceNotice(previous => previous || "That response was interrupted. You can keep talking or type here.");
 }
 } catch (error) {
-  console.error("VOICE OR PLAYBOOK ERROR:", error);
+  if (dataChannelRef.current !== dc) return;
+  // Do not log private voice transcripts or provider payloads.
 
   pendingPlaybookSaveRef.current = null;
   pendingPlaybookOfferRef.current = null;
@@ -1087,19 +1194,22 @@ if (message.type === "error") {
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-console.log("VOICE CONTEXT SENT:", {
-  bodySignals: history?.length || 0,
-  mindEntries: mindEntries?.length || 0,
-  journalEntries: journalEntries?.length || 0,
-  coachMode,
-});
+    const { data: voiceSessionData, error: voiceSessionError } = await supabase.auth.getSession();
+    const voiceAccessToken = voiceSessionData?.session?.access_token;
+    if (peerConnectionRef.current !== pc) return;
+    if (voiceSessionError || !voiceAccessToken) {
+      throw new Error("Sign in again to start Root Voice.");
+    }
+    voiceSafetyHistoryRef.current = [];
   const sdpResponse = await fetch("/api/realtime-session", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
+    Authorization: `Bearer ${voiceAccessToken}`,
   },
  body: JSON.stringify({
   sdp: offer.sdp,
+  profileKey,
   coachMode,
   profile,
   history,
@@ -1117,12 +1227,14 @@ console.log("VOICE CONTEXT SENT:", {
 
     const answerSdp = await sdpResponse.text();
 
+    if (peerConnectionRef.current !== pc) return;
     await pc.setRemoteDescription({
       type: "answer",
       sdp: answerSdp,
     });
    
 
+    if (peerConnectionRef.current !== pc) return;
     setMessages((prev) => [
       ...prev,
       {
@@ -1132,9 +1244,8 @@ console.log("VOICE CONTEXT SENT:", {
       },
     ]);
   } catch (error) {
-    console.error("VOICE SESSION ERROR:", error);
-
-    setVoiceState("ready");
+    if (pc && peerConnectionRef.current !== pc) return;
+    stopVoiceSession();
 
     setMessages((prev) => [
       ...prev,
@@ -1148,21 +1259,32 @@ console.log("VOICE CONTEXT SENT:", {
 };
 
 const stopVoiceSession = () => {
+  cancelSupportSpeech();
   try {
-    dataChannelRef.current?.close();
+    const channel = dataChannelRef.current;
+    dataChannelRef.current = null;
+    channel?.close();
+    voiceSafetyHistoryRef.current = [];
+    pendingPlaybookConflictRef.current = null;
+    pendingPlaybookOfferRef.current = null;
+    pendingPlaybookSaveRef.current = null;
+    latestAssistantTranscriptRef.current = "";
+    pendingFoodClarificationRef.current = false;
+    if (audioElementRef.current) audioElementRef.current.srcObject = null;
     peerConnectionRef.current?.getSenders()?.forEach((sender) => {
       sender.track?.stop();
     });
     peerConnectionRef.current?.close();
   } catch (error) {
-    console.error("Stop voice error:", error);
+    // Session teardown is best-effort; do not log private conversation state.
   }
 if (animationFrameRef.current) {
   cancelAnimationFrame(animationFrameRef.current);
 }
 
 if (audioContextRef.current) {
-  audioContextRef.current.close();
+  audioContextRef.current.close().catch(() => {});
+  audioContextRef.current = null;
 }
 
 setVoiceEnergy(0);
@@ -1324,6 +1446,11 @@ style={{
       ? "A calm spoken conversation with Root Coach."
       : "Tap the enso again to end voice mode."}
   </p>
+  <p style={{ margin: "8px 0 0", textAlign: "center", fontSize: "14px" }}>
+    <a href="/safety" style={{ color: "#3f4b3f", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+      Safety &amp; Boundaries and urgent support
+    </a>
+  </p>
 <button
   style={styles.breathButton}
   onClick={startBreathJourney}
@@ -1336,7 +1463,7 @@ style={{
     onClick={() => {
       stopVoiceSession();
 
-      setTimeout(() => {
+      voiceResetTimer.current = setTimeout(() => {
         startVoiceSession();
       }, 650);
     }}
@@ -1345,6 +1472,8 @@ style={{
   </button>
 )}
 
+{voiceNotice && <p role="status" style={styles.voiceTranscript}>{voiceNotice}</p>}
+{voiceSupport && <SupportOptions key={voiceSupport} topic={voiceSupport} />}
 {voiceTranscript && (
   <p style={styles.voiceTranscript}>
     {voiceTranscript}
@@ -1394,6 +1523,7 @@ style={{
 }}
 >
                 <p style={styles.messageText}>{message.content}</p>
+                {message.role === "coach" && message.topic && <SupportOptions key={message.topic} topic={message.topic} />}
                 {Array.isArray(message.reflectiveOptions) &&
   message.reflectiveOptions.length > 0 && (
     <div style={styles.reflectiveOptionsWrap}>
@@ -1502,6 +1632,11 @@ style={{
               Send
             </button>
           </div>
+          <p style={{ margin: "10px 2px 0", fontSize: "13px", lineHeight: 1.5 }}>
+            <a href="/safety" style={{ color: "#3f4b3f", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+              Safety &amp; Boundaries and urgent support
+            </a>
+          </p>
         </section>
         </main>
   </RootAtmosphere>
