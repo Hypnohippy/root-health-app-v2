@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { loadPersonalRootKnowledge } from "../../lib/personalKnowledgeService";
 import SupportOptions from "../../components/SupportOptions";
-import { asksForContact, supportTopic } from "../../lib/supportDirectory.js";
+import { asksForContact, supportTopic, voiceContact } from "../../lib/supportDirectory.js";
 import { safeCoachText } from "../../lib/workplaceSupportSafety.js";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
@@ -194,13 +194,14 @@ export default function CoachPage() {
   const [voiceNotice, setVoiceNotice] = useState("");
   const voiceResetTimer = useRef(null);
   const supportSpeech = useRef(null);
+  const voiceContactRef = useRef(null);
   const cancelSupportSpeech = () => {
     if (!supportSpeech.current) return;
     supportSpeech.current = null;
     window.speechSynthesis?.cancel();
   };
   const speakSupport = (text) => {
-    // Fixed prompts only, with no disclosure or contact details sent to a speech service.
+    // Only fixed prompts and directory numbers go to a local device voice.
     try {
       cancelSupportSpeech();
       const synth = window.speechSynthesis;
@@ -222,6 +223,7 @@ export default function CoachPage() {
     stopVoiceSession();
   }, [identity?.personal?.profileKey]);
   useEffect(() => {
+    voiceContactRef.current = null;
     setVoiceSupport("");
     setVoiceNotice("");
     setVoiceTranscript("");
@@ -858,19 +860,29 @@ dc.onmessage = async (event) => {
     message: transcript,
     recentUserMessages: voiceSafetyHistoryRef.current,
   });
-  setVoiceSupport(supportTopic(transcript, voiceSafety.level));
+  const topic = supportTopic(transcript, voiceSafety.level);
   voiceSafetyHistoryRef.current = [...voiceSafetyHistoryRef.current, transcript].slice(-6);
 
   // Realtime is configured not to auto-respond. Every completed user
   // transcription reaches this deterministic local gate before any ordinary
   // response, playbook action, or follow-up request is sent.
   if (voiceSafety.level === "routine" && asksForContact(transcript)) {
-    setVoiceNotice("Choose a service below. We can keep talking here, too.");
-    speakSupport("I’ve put support options on screen. We can keep talking, too.");
+    const choice = voiceContact(transcript, voiceContactRef.current);
+    voiceContactRef.current = choice;
+    setVoiceSupport(choice.topic || "directory");
+    const service = choice.service;
+    const prompt = service?.phone
+      ? service.name + ". " + service.phone.replaceAll(" ", "").split("").join(", ")
+      : "Which service do you mean? You can choose a service or area on screen.";
+    setVoiceNotice(service?.phone ? service.name + " · " + service.phone : prompt);
+    // Do not read sensitive contact details aloud unless asked for the number.
+    speakSupport(/\bnumber\b/i.test(transcript) ? prompt : "I’ve put support options on screen. We can keep talking, too.");
     setVoiceTranscript("");
     if (dataChannelRef.current === dc) setVoiceState("listening");
     return;
   }
+  voiceContactRef.current = topic ? {topic} : null;
+  setVoiceSupport(topic);
   if (voiceSafety.level !== "routine") {
     const safetyReply = buildWorkplaceSupportSafetyReply(voiceSafety.level);
     pendingPlaybookSaveRef.current = null;
@@ -1265,6 +1277,7 @@ const stopVoiceSession = () => {
     dataChannelRef.current = null;
     channel?.close();
     voiceSafetyHistoryRef.current = [];
+    voiceContactRef.current = null;
     pendingPlaybookConflictRef.current = null;
     pendingPlaybookOfferRef.current = null;
     pendingPlaybookSaveRef.current = null;
@@ -1473,7 +1486,7 @@ style={{
 )}
 
 {voiceNotice && <p role="status" style={styles.voiceTranscript}>{voiceNotice}</p>}
-{voiceSupport && <SupportOptions key={voiceSupport} topic={voiceSupport} />}
+{voiceSupport && <SupportOptions key={voiceSupport} topic={voiceSupport === "directory" ? "" : voiceSupport} onSelection={(topic,nation) => {voiceContactRef.current = {topic,nation};}} />}
 {voiceTranscript && (
   <p style={styles.voiceTranscript}>
     {voiceTranscript}

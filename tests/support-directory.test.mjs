@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
-import { contacts, nations, supportFor, supportTopic, topics, asksForContact } from "../lib/supportDirectory.js";
+import { getRootDestination } from "../lib/rootNavigator.js";
+import { voiceContact, contacts, nations, supportFor, supportTopic, topics, asksForContact } from "../lib/supportDirectory.js";
 import { classifyWorkplaceSupportSafety, buildWorkplaceSupportSafetyReply, safeCoachText } from "../lib/workplaceSupportSafety.js";
 
 const page = (path) => readFile(new URL("../app/" + path + "/page.js", import.meta.url), "utf8");
@@ -57,6 +58,38 @@ test("Journal provides a voluntary link only and Mind checks on an explicit refr
   assert.match(mind,/<MindJourney/);
 });
 
+test("only the exact safety route is public and emergency help precedes the directory", async () => {
+  for (const identity of [null, {capabilities:{canUsePersonal:false}}, {personal:{subscription:null}}]) {
+    assert.equal(getRootDestination(identity,"/safety"), null);
+  }
+  for (const route of ["/safety/profile","/mind","/coach","/journal","/profile"]) {
+    assert.equal(getRootDestination(null,route),"/welcome");
+  }
+  const safety = await page("safety");
+  assert.doesNotMatch(safety, /<Nav|useRoot|supabase|ExperienceSwitcher/);
+  assert.match(safety, /id="support"[^]*?topic="emergency"[^]*?Talk to someone[^]*?SupportOptions directory/);
+  assert.equal(supportFor("emergency")[0].phone,"999");
+});
+
+test("Mind is non-crisis support for England and Wales only", () => {
+  for (const nation of nations) {
+    assert.equal(supportFor("mental",nation).includes(contacts.mind), ["England","Wales"].includes(nation));
+    assert.ok(!supportFor("urgent",nation).includes(contacts.mind));
+  }
+  assert.equal(contacts.mind.phone,"0300 102 1234");
+  assert.match(contacts.mind.hours,/9am–6pm except bank holidays/);
+  assert.equal(supportTopic("Mind Support line","urgent"),"emergency");
+});
+
+test("follow-ups never guess between services, use supplied digits or override regional choice", () => {
+  assert.equal(voiceContact("Read out their number",null).service,null);
+  assert.equal(voiceContact("Read out their number",{topic:"work"}).service,null);
+  assert.equal(voiceContact("Read out their number",{topic:"work",nation:"Northern Ireland"}).service,contacts.lra);
+  assert.equal(voiceContact("Read out their number 01234 567890",{topic:"money"}).service,contacts.debt);
+  assert.equal(voiceContact("What’s Mind’s number?",{topic:"mental",nation:"Scotland"}).service,null);
+  assert.equal(asksForContact("I feel like a number at work"),false);
+});
+
 // Run the actual page's Voice handlers with in-memory device, provider and Auth doubles.
 test("interrupted Voice keeps guidance, releases the mic and ignores stale events after restart", async () => {
   const source=await page("coach");
@@ -65,7 +98,7 @@ test("interrupted Voice keeps guidance, releases the mic and ignores stale event
   const sent=[], messages=[], spoken=[];
   let stopped=0, state, notice, support;
   const ctx={
-    classifyWorkplaceSupportSafety, buildWorkplaceSupportSafetyReply, supportTopic, asksForContact, safeCoachText,
+    classifyWorkplaceSupportSafety, buildWorkplaceSupportSafetyReply, supportTopic, asksForContact, safeCoachText, voiceContact,
     document:{createElement:()=>({})},clearTimeout(){},
     window:{speechSynthesis:{getVoices:()=>[{localService:true,lang:"en-GB"}],speak:u=>spoken.push(u.text),cancel(){}}},
     SpeechSynthesisUtterance:class {constructor(text){this.text=text}},
@@ -114,6 +147,15 @@ test("interrupted Voice keeps guidance, releases the mic and ignores stale event
   assert.equal(sent.length,0);
   assert.equal(spoken.length,2);
   assert.doesNotMatch(spoken.join(" "),/\d|debt|myself/);
+  for (const phrase of ["Read out their number", "What's that number again?", "Can you repeat the helpline number?"]) {
+    await turn(next,phrase);
+    assert.equal(spoken.at(-1).replace(/\D/g,""),contacts.debt.phone.replace(/\D/g,""));
+    assert.equal(support,"money");
+  }
+  await turn(next,"How do I reach Mind?");
+  await turn(next,"What’s that number again?");
+  assert.equal(spoken.at(-1).replace(/\D/g,""),"03001021234");
+  assert.equal(sent.length,0);
   next.onerror();
   assert.equal(stopped,2);
 });

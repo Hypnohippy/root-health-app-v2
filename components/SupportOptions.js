@@ -6,22 +6,22 @@ import { nations, supportFor, topics } from "../lib/supportDirectory.js";
 const field = { maxWidth: "100%", padding: "9px", borderRadius: 12, background: "#fff", color: "#284635", border: "1px solid #acbdb2", font: "inherit" };
 const box = { boxSizing:"border-box", width:"100%", minWidth:0, textAlign: "left", color: "#263e34", fontSize: 15, lineHeight: 1.55, margin: "12px 0", padding: "12px 16px", borderRadius: 18, background: "rgba(255,255,255,.84)", overflowWrap: "anywhere" };
 
-export default function SupportOptions({ topic = "", directory = false }) {
+export default function SupportOptions({ topic = "", directory = false, onSelection }) {
   const [chosen, choose] = useState(topic);
   const [nation, setNation] = useState("");
   const items = supportFor(chosen, nation);
   const emergency = topic === "emergency";
-  return <section id={directory ? "support" : undefined} aria-label="UK support options" style={box}>
+  return <section aria-label="UK support options" style={box}>
     {emergency ? <strong>Immediate help in the UK</strong> : <>
       <label style={{display:"block"}}>
         {directory ? "Find human support in the UK" : "If you’d like to talk to someone"}
-        <select style={{...field,display:"block",width:"100%",margin:"6px 0"}} value={chosen} onChange={e=>choose(e.target.value)}>
+        <select style={{...field,display:"block",width:"100%",margin:"6px 0"}} value={chosen} onChange={e=>{choose(e.target.value); onSelection?.(e.target.value, nation);}}>
           <option value="">Choose a topic</option>
           {Object.entries(topics).map(([id,[label]])=><option key={id} value={id}>{label}</option>)}
         </select>
       </label>
       {chosen && chosen !== "emergency" && <label>Where in the UK?{" "}
-        <select style={field} value={nation} onChange={e=>setNation(e.target.value)}>
+        <select style={field} value={nation} onChange={e=>{setNation(e.target.value); onSelection?.(chosen, e.target.value);}}>
           <option value="">Choose an area</option>
           {nations.map(n=><option key={n}>{n}</option>)}
         </select>

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useContext,
@@ -16,6 +17,7 @@ import {
 const RootContext = createContext(null);
 
 export function RootProvider({ children }) {
+  const publicSafety = usePathname() === "/safety";
   const [identity, setIdentity] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -40,6 +42,7 @@ export function RootProvider({ children }) {
   }
 
   useEffect(() => {
+    if (publicSafety) return;
     async function initialise() {
       const stored = getStoredRootIdentity();
 
@@ -51,7 +54,7 @@ export function RootProvider({ children }) {
     }
 
     initialise();
-  }, []);
+  }, [publicSafety]);
 
   const value = {
     loading,

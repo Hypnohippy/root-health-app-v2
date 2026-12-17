@@ -1,15 +1,13 @@
 import SupportOptions from "../../components/SupportOptions";
-import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
 
 export default function SafetyPage() {
   return (
     <RootAtmosphere type="grounding">
-      <Nav />
 
       <main style={styles.page}>
-        <section style={styles.shell}>
+        <section id="support" style={styles.shell}>
           <div style={styles.logoWrap}>
             <RootEnso size={82} />
           </div>
@@ -17,18 +15,22 @@ export default function SafetyPage() {
           <p style={styles.kicker}>Root Safeguarding</p>
           <h1 style={styles.title}>Safety & Boundaries</h1>
 
+          <div style={{...styles.card, borderLeft:"5px solid #9a4532", background:"rgba(255,249,242,.93)"}}>
+            <h2 style={styles.sectionTitle}>If there’s immediate danger</h2>
+            <SupportOptions topic="emergency" />
+            <p style={styles.text}>Call emergency services now. Outside the UK use your local emergency number. Root cannot call for you.</p>
+          </div>
+
+          <div style={styles.card}>
+            <h2 style={styles.sectionTitle}>Talk to someone</h2>
+            <SupportOptions directory />
+          </div>
+
           <p style={styles.lead}>
             Root is designed to support reflection, emotional wellbeing, nervous
             system awareness, and calmer self-understanding. It is not a crisis,
             emergency, or medical service.
           </p>
-
-          <div style={styles.card}>
-            <h2 style={styles.sectionTitle}>If there’s immediate danger</h2>
-            <p style={styles.text}>Call emergency services now. Outside the UK use your local emergency number. Root cannot call for you.</p>
-            <SupportOptions topic="emergency" />
-            <SupportOptions directory />
-          </div>
 
           <div style={styles.card}>
             <h2 style={styles.sectionTitle}>What Root is</h2>
@@ -84,7 +86,7 @@ const styles = {
     minHeight: "100vh",
     display: "flex",
     justifyContent: "center",
-    padding: "28px",
+    padding: "clamp(8px, 3vw, 28px)",
   },
 
   shell: {
@@ -94,7 +96,9 @@ const styles = {
     border: "1px solid rgba(255,255,255,0.34)",
     backdropFilter: "blur(30px)",
     borderRadius: "42px",
-    padding: "42px",
+    padding: "clamp(12px, 4vw, 42px)",
+    boxSizing: "border-box",
+    minWidth: 0,
     boxShadow: "0 34px 100px rgba(20,18,15,0.14)",
   },
 
@@ -117,7 +121,7 @@ const styles = {
   title: {
     margin: "0 0 16px",
     textAlign: "center",
-    fontSize: "46px",
+    fontSize: "clamp(28px, 6vw, 46px)",
     color: "#181818",
     letterSpacing: "-0.04em",
   },
