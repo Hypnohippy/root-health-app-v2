@@ -1,4 +1,8 @@
 import test from 'node:test';
+import { fictionalPdf,fictionalText } from './fixtures/privateAgreement.mjs';
+import { OLD_RETURN_INSTRUCTION,ELECTRONIC_ACCEPTANCE } from '../lib/introducerGoogleAgreementTerms.js';
+import { PDFDocument } from 'pdf-lib';
+import { invitationHash,acceptanceEvidence,acceptedPdf } from '../lib/introducerAgreementAcceptance.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -117,7 +121,7 @@ test('Send Agreement requires explicit confirmation before even loading or touch
   let loads=0,driveCalls=0;
   await assert.rejects(runGoogleAgreement({body:{action:'send',confirmed:false},load:async()=>{loads++;},
     drive:{verifyPrivateDraft:async()=>{driveCalls++;},grantRecipientAccess:async()=>{driveCalls++;}}}),
-  /Confirm Send Agreement before sharing the document/);
+  /Confirm Send Agreement before sending the review link/);
   assert.equal(loads,0);assert.equal(driveCalls,0);
 });
 
@@ -286,7 +290,7 @@ test('real coordinator recovers generation and finalisation failures without rep
   }finally{await db.close();}
 });
 
-test('first-send failure revokes recipient access, while failed resend preserves sent access',async()=>{
+test('failed delivery and resend never alter Drive permissions',async()=>{
   const db=await database();try{
     const events=[];
     const drive={verifyPrivateDraft:async()=>events.push('verify-private'),grantRecipientAccess:async()=>events.push('grant'),
@@ -299,7 +303,7 @@ test('first-send failure revokes recipient access, while failed resend preserves
       body:{action:'send',confirmed:true,introducerId:intro.id,agreementId:draftRow.id,requestId:randomUUID()},
       mail:async()=>{events.push('mail-failed');throw new Error('mail unavailable');}};
     await assert.rejects(runGoogleAgreement(args),/mail unavailable/);
-    assert.deepEqual(events,['verify-private','grant','mail-failed','revoke']);
+    assert.deepEqual(events,['verify-private','mail-failed']);
     assert.equal((await db.query('select status from organisation_introducer_agreements where id=$1',[draftRow.id])).rows[0].status,'draft');
 
     // Seed a legitimately sent version; a resend failure must not revoke its
@@ -309,7 +313,7 @@ test('first-send failure revokes recipient access, while failed resend preserves
     events.length=0;
     const resend={...args,body:{...args.body,requestId:randomUUID()},mail:async()=>{events.push('mail-failed');throw new Error('mail unavailable');}};
     await assert.rejects(runGoogleAgreement(resend),/mail unavailable/);
-    assert.deepEqual(events,['verify-sent','mail-failed']);
+    assert.deepEqual(events,['verify-private','mail-failed']);
     assert.equal((await db.query('select status from organisation_introducer_agreements where id=$1',[draftRow.id])).rows[0].status,'sent');
   }finally{await db.close();}
 });
@@ -360,33 +364,25 @@ test('reported failed merged operation resumes under its original identity and c
   }finally{await db.close();}
 });
 
-function googleFixture({broad=false,lostCopy=false,aliasRecipient=false,recipientRole='writer',preexistingRecipient=false,
-  missingId=false,getMissing=false,unlisted=false,createDenied=false,createResponse=null,legacyBinding=false,mismatchedReadback=false,extraRecipient=false,mergedDocument=false,logo=false,inheritedRecipient=false}={}) {
+function googleFixture({broad=false,lostCopy=false,preexistingRecipient=false,exportResponse=null,
+  sourceText=null,mergedDocument=false,logo=false,inheritedRecipient=false,changed=false,download=true,wrongFolder=false}={}) {
   const values=replacements(terms());let text=Object.keys(values).map(k=>`{{${k}}}`).join('\n');
-  if(mergedDocument)text=Object.values(values).join('\n');
-  let shared=preexistingRecipient,copyCount=0,storedPdf=null,appProperties={rootAgreementOperation:'op'};const calls=[];
-  if(legacyBinding)appProperties.rootAgreementRecipientPermissionId='recipient';
+  text+='\n'+OLD_RETURN_INSTRUCTION;
+  if(mergedDocument)text=sourceText || Object.values(values).join('\n');
+  let copyCount=0,storedPdf=null,exported=false;
+  const calls=[],appProperties={rootAgreementOperation:'op'};
   const config={clientId:'fixture',clientSecret:'fixture',refreshToken:'fixture',folderId:'folder'};
   async function fetcher(url,options={}) {
     calls.push({url,method:options.method || 'GET',body:options.body});
     const json=value=>Response.json(value);
     if(url.includes('oauth2.googleapis'))return json({access_token:'mock'});
     if(url.includes('/permissions')) {
-      if(options.method==='DELETE') {shared=false;return new Response(null,{status:204});}
-      if(options.method==='POST'){
-        assert.equal(new URL(url).searchParams.get('fields'),'id');
-        assert.equal(new URL(url).searchParams.get('sendNotificationEmail'),'false');
-        assert.deepEqual(JSON.parse(options.body),{type:'user',role:'writer',emailAddress:intro.contact_email});
-        if(createResponse)return createResponse;
-        if(createDenied)return new Response('not logged',{status:403});
-        shared=true;return json(missingId?{}:{id:recipientRole==='owner'?'owner':'recipient'});
-      }
-      if(/\/permissions\/[^/?]+\?/.test(url))return getMissing?new Response('{}',{status:404}):json({id:mismatchedReadback?'different-owner':recipientRole==='owner'?'owner':'recipient',type:'user',role:recipientRole,emailAddress:aliasRecipient?'primary@example.test':intro.contact_email});
-      return json({permissions:[{id:'owner',type:'user',role:'owner',emailAddress:aliasRecipient && recipientRole==='owner'?'primary@example.test':'root@example.test'},...(broad?[{id:'anyone',type:'anyone',role:'reader'}]:[]),...(inheritedRecipient && url.includes('/doc/')?[{id:'inherited-recipient',type:'user',role:'writer',emailAddress:intro.contact_email,permissionDetails:[{inherited:true,inheritedFrom:'folder',permissionType:'file',role:'writer'}]}]:[]),...(shared && extraRecipient && url.includes('/doc/')?[{id:'unrelated',type:'user',role:'writer',emailAddress:'unrelated@example.test'}]:[]),...(shared && !unlisted && recipientRole!=='owner' && url.includes('/doc/')?[{id:'recipient',type:'user',role:recipientRole,emailAddress:aliasRecipient?'primary@example.test':intro.contact_email}]:[])]});
-    }
-    if(options.method==='PATCH' && url.includes('/files/doc?')) {
-      appProperties={...appProperties,...JSON.parse(options.body).appProperties};
-      return json({id:'doc',appProperties});
+      assert.equal(options.method || 'GET','GET');
+      const permissions=[{id:'owner',type:'user',role:'owner',emailAddress:'root@example.test'}];
+      if(broad)permissions.push({type:'anyone',role:'reader'});
+      if((preexistingRecipient || inheritedRecipient) && url.includes('/doc/'))
+        permissions.push({type:'user',role:'writer',emailAddress:intro.contact_email,permissionDetails:[{inherited:inheritedRecipient}]});
+      return json({permissions});
     }
     if(url.includes('/files?q='))return json({files:lostCopy?[{id:'doc'}]:[]});
     if(url.includes('/copy?')){copyCount++;return json({id:'doc'});}
@@ -400,14 +396,14 @@ function googleFixture({broad=false,lostCopy=false,aliasRecipient=false,recipien
       return json(result);
     }
     if(url.includes('/generateIds'))return json({ids:['pdf']});
-    if(url.includes('/export?'))return new Response('%PDF-fixture');
+    if(url.includes('/export?')){exported=true;return exportResponse || new Response('%PDF-fixture');}
     if(url.includes('/upload/')){storedPdf=Buffer.from('%PDF-fixture');return json({id:'pdf'});}
     if(url.includes('alt=media'))return new Response(storedPdf);
     if(url.includes('/files/pdf') && !storedPdf)return new Response('{}',{status:404});
-    return json({id:url.includes('/folder?')?'folder':'doc',name:'Root Health Introducer Agreements',mimeType:url.includes('/folder?')?'application/vnd.google-apps.folder':url.includes('/files/pdf')?'application/pdf':'application/vnd.google-apps.document',owners:[{emailAddress:aliasRecipient && recipientRole==='owner'?'primary@example.test':'root@example.test'}],
-      ownedByMe:true,capabilities:{canCopy:true},version:'1',appProperties});
+    return json({id:url.includes('/folder?')?'folder':new URL(url).pathname.split('/').pop(),name:'Root Health Introducer Agreements',mimeType:url.includes('/folder?')?'application/vnd.google-apps.folder':url.includes('/files/pdf')?'application/pdf':'application/vnd.google-apps.document',owners:[{emailAddress:'root@example.test'}],
+      ownedByMe:true,parents:[wrongFolder?'other':'folder'],capabilities:{canCopy:true,canDownload:download},version:changed && exported?'2':'1',appProperties});
   }
-  return {drive:createAgreementDrive(config,fetcher),calls,copyCount:()=>copyCount,forgetRecipient:()=>{delete appProperties.rootAgreementRecipientPermissionId;}};
+  return {drive:createAgreementDrive(config,fetcher),calls,copyCount:()=>copyCount};
 }
 test('Google generation copies once, replaces placeholders and leaves the draft private',async()=>{
   const f=googleFixture();const op={id:'op',payload:{terms:terms()},progress:{}};
@@ -419,12 +415,11 @@ test('Google generation copies once, replaces placeholders and leaves the draft 
   assert.ok(f.calls.some(c=>c.url.includes('ignoreDefaultVisibility=true')));
   assert.equal(f.calls.some(c=>c.url.includes('/permissions/') && c.method==='DELETE'),false);
 });
-test('draft generation removes a stale direct recipient grant and rejects inherited external access',async()=>{
+test('draft generation rejects a stale direct recipient grant and rejects inherited external access',async()=>{
   const existing=googleFixture({preexistingRecipient:true});
   const op={id:'op',payload:{terms:terms()},progress:{}};
-  await existing.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-  assert.ok(existing.calls.some(c=>c.method==='DELETE' && c.url.includes('/permissions/recipient')));
-  assert.equal(existing.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,0);
+  await assert.rejects(existing.drive.generate(op,async patch=>Object.assign(op.progress,patch)),/broader/);
+  assert.equal(existing.calls.some(c=>c.method==='DELETE'),false);
   const inherited=googleFixture({inheritedRecipient:true});
   await assert.rejects(inherited.drive.generate({id:'op',payload:{terms:terms()},progress:{}},async()=>{}),/broader than Root/);
   assert.equal(inherited.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,0);
@@ -438,32 +433,11 @@ test('fresh branded template uses native copy, text-only merge and exports that 
   const updates=f.calls.filter(c=>c.url.includes(':batchUpdate'));
   assert.equal(updates.length,1);
   assert.ok(JSON.parse(updates[0].body).requests.every(r=>Object.keys(r).length===1 && r.replaceAllText));
-  await f.drive.grantRecipientAccess({...draft(),document_id:result.document_id},intro.contact_email,async patch=>Object.assign(op.progress,patch));
-  const archive={id:'archive-branded-copy',progress:{}};
-  await f.drive.archive(archive,{...draft(),document_id:result.document_id},async patch=>Object.assign(archive.progress,patch));
+  const snapshot=await f.drive.reviewSnapshot({...draft(),document_id:result.document_id});
+  assert.ok(snapshot.sourceText.includes(ELECTRONIC_ACCEPTANCE));
+  assert.ok(!snapshot.sourceText.includes(OLD_RETURN_INSTRUCTION));
   assert.ok(f.calls.some(c=>c.url.includes(`/files/${result.document_id}/export?mimeType=application%2Fpdf`)));
   assert.equal(f.calls.some(c=>/documents.*create|deleteContentRange|deleteEmbeddedObject/.test(String(c.body))),false);
-});
-test('legacy alias without recipient binding fails closed instead of adopting the sole user',async()=>{
-  const f=googleFixture({aliasRecipient:true});
-  const op={id:'op',payload:{terms:terms()},progress:{}};
-  const checkpoint=async patch=>Object.assign(op.progress,patch);
-  await f.drive.generate(op,checkpoint);
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,checkpoint);
-  // Simulate a pre-fix draft by removing the remembered permission id while keeping the one recipient grant.
-  const file=f.calls.find(c=>c.method==='PATCH' && c.url.includes('/files/doc?'));
-  assert.ok(file);
-  f.forgetRecipient();
-  await assert.rejects(f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email),/broader/);
-});
-test('Google alias recipients are remembered by permission ID without sending a Google share notification',async()=>{
-  const f=googleFixture({aliasRecipient:true});const op={id:'op',payload:{terms:terms()},progress:{}};
-  const checkpoint=async patch=>Object.assign(op.progress,patch);
-  await f.drive.generate(op,checkpoint);
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,checkpoint);
-  await f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email);
-  assert.ok(f.calls.some(c=>c.url.includes('sendNotificationEmail=false')));
-  assert.ok(f.calls.some(c=>c.method==='PATCH' && c.url.includes('/files/doc?')));
 });
 test('unsafe folder sharing is rejected before copying or sending',async()=>{
   const f=googleFixture({broad:true});
@@ -471,104 +445,104 @@ test('unsafe folder sharing is rejected before copying or sending',async()=>{
   assert.equal(f.copyCount(),0);
 });
 
-test('owner-resolving alias is accepted only through the returned ID and persisted recipient-hash binding',async()=>{
-  const f=googleFixture({aliasRecipient:true,recipientRole:'owner'});
-  const op={id:'op',payload:{terms:terms()},progress:{}};
-  await f.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(op.progress,patch),op.progress);
-  assert.equal(op.progress.merged,true);
-  assert.ok(f.calls.some(c=>c.url.includes('/permissions/owner?')));
-  assert.equal(f.calls.some(c=>c.method==='PATCH'),true);
-  assert.equal(op.progress.recipient_stage,'verified');
-  assert.equal(op.progress.recipient_role,'owner');
-  assert.equal(op.progress.recipient_permission_id,'owner');
-  assert.equal(op.progress.recipient_email_hash,hash(intro.contact_email));
-  await f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email);
-  await f.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-  assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,1);
-  await assert.rejects(f.drive.verifyDocument({...draft(),document_id:'doc'},'another@example.test'),/Recipient does not have access/);
-  f.forgetRecipient();
-  await assert.rejects(f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email),/Recipient does not have access/);
-});
-
-test('failed owner-alias operation resumes its recorded binding without copying or sharing again',async()=>{
-  const f=googleFixture({aliasRecipient:true,recipientRole:'owner',mergedDocument:true});
-  const op={id:'c1e4fb5c-4b17-410d-9a6e-9f0ca24c4758',payload:{terms:terms()},progress:{
-    merged:true,document_id:'doc',copy_started:true,merge_started:true,recipient_create_started:true,
-    recipient_stage:'get_returned',recipient_type:'user',recipient_role:'owner',recipient_id_matches:true,
-    recipient_permission_id:'owner',recipient_email_hash:hash(intro.contact_email)}};
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(op.progress,patch),op.progress);
-  assert.equal(op.progress.recipient_stage,'verified');assert.equal(f.copyCount(),0);
-  assert.equal(f.calls.filter(c=>c.method==='POST' && !c.url.includes('oauth2.googleapis.com')).length,0);
-  await f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email);
-});
-
-test('unbound owner, mismatched read-back ID and additional recipients remain rejected',async()=>{
-  const unbound=googleFixture({recipientRole:'owner'});
-  await assert.rejects(unbound.drive.verifyDocument({...draft(),document_id:'doc'},'root@example.test'),/Recipient does not have access/);
-  for(const options of [{mismatchedReadback:true},{extraRecipient:true}]) {
-    const f=googleFixture({aliasRecipient:true,recipientRole:'owner',...options});
-    const op={id:'op',payload:{terms:terms()},progress:{}};
-    await f.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-    await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(op.progress,patch)),/Recipient does not have access|broader/);
-    assert.equal(f.calls.some(c=>c.method==='PATCH'),false);
+test('private PDF rejects extra access, moved source, changed revision and blocked downloads without writing',async()=>{
+  for(const options of [{preexistingRecipient:true},{inheritedRecipient:true},{wrongFolder:true},{changed:true},{download:false},{broad:true},{exportResponse:new Response('bad')}]) {
+    const f=googleFixture({mergedDocument:true,...options});
+    await assert.rejects(f.drive.reviewSnapshot({...draft(),document_id:'doc'}),/broader|unavailable|changed during export|Invalid or oversized/);
+    assert.ok(f.calls.every(c=>c.method==='GET'||c.url.includes('oauth2.googleapis')));
   }
 });
-
-test('writer and reader recipient access continues to work',async()=>{
-  for(const recipientRole of ['writer','reader']) {
-    const f=googleFixture({recipientRole});const op={id:'op',payload:{terms:terms()},progress:{}};
-    await f.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-    await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(op.progress,patch));
-    await f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email);
-    assert.equal(op.progress.recipient_stage,'verified');
-  }
-});
-
-test('unrelated sole recipient must not be adopted as the stored contact without identity evidence',async()=>{
-  const f=googleFixture({aliasRecipient:true,preexistingRecipient:true});
-  const op={id:'op',payload:{terms:terms()},progress:{}};
-  await f.drive.generate(op,async patch=>Object.assign(op.progress,patch));
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(op.progress,patch));
-  assert.ok(f.calls.some(c=>c.method==='DELETE' && c.url.includes('/permissions/recipient')));
-  assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,1);
-});
-
-test('old appProperties populated by sole-user fallback do not legitimise an unrelated recipient',async()=>{
-  const f=googleFixture({aliasRecipient:true,preexistingRecipient:true,legacyBinding:true});
-  await assert.rejects(f.drive.verifyDocument({...draft(),document_id:'doc'},intro.contact_email),/broader/);
-  assert.equal(f.calls.some(c=>c.method==='PATCH'),false);
-});
-
-test('recipient diagnostics distinguish missing create ID, denied create, missing read-back and absent durable share',async()=>{
-  for(const [config,stage,status] of [
-    [{missingId:true,unlisted:true},'create_returned',null],
-    [{createDenied:true},'create_requested',403],
-    [{getMissing:true,unlisted:true},'get_requested',404],
-    [{unlisted:true},'list_verification',null],
-  ]) {
-    const f=googleFixture(config);const op={id:'op',payload:{terms:terms()},progress:{}};
-    const save=async patch=>Object.assign(op.progress,patch);
-    await f.drive.generate(op,save);
-    await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save));
-    assert.equal(op.progress.recipient_stage,stage);assert.equal(op.progress.recipient_http_status,status);
-    assert.equal(op.progress.merged,true);assert.equal(f.calls.some(c=>c.method==='PATCH'),false);
-    await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save));
-    assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,2);
-    assert.equal(f.copyCount(),1);
-  }
-});
-
-test('permission creation receipt survives interrupted verification and retry does not create another permission',async()=>{
-  const f=googleFixture({aliasRecipient:true});const op={id:'op',payload:{terms:terms()},progress:{}};
-  let fail=true;
-  const save=async patch=>{Object.assign(op.progress,patch);if(fail && patch.recipient_stage==='create_returned')throw Error('interrupted');};
-  await f.drive.generate(op,save);
-  await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save));fail=false;
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save,op.progress);
-  assert.equal(op.progress.recipient_stage,'verified');
-  assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,2);
-  await assert.rejects(f.drive.verifyDocument({...draft(),document_id:'doc'},'someone-else@example.test'),/broader/);
+for(const interrupted of [false,true])test('Outlook private delivery resumes original failed Send, lost preparation response='+interrupted,async()=>{
+  const db=await database();
+  try {
+    const contact_email='fictional-root-recipient@outlook.com';
+    await db.exec('alter table organisation_introducers add column contact_email text');
+    await db.query('update organisation_introducers set contact_email=$1',[contact_email]);
+    const agreement=await generated(db,null,{contact_email});
+    const op=await begin(db,'send',{agreement_id:agreement.id,current_terms_hash:agreement.terms_hash,confirmed:true});
+    const diagnostic={reason:'invalidSharingRequest'};
+    await checkpoint(db,op,{recipient_create_diagnostic:diagnostic,recipient_access_revoked:true},'failed');
+    await db.exec(fs.readFileSync('supabase/migrations/20261216181500_private_agreement_pdf_approval.sql','utf8'));
+    const sourceText=fictionalText(agreement.terms_snapshot);
+    const f=googleFixture({mergedDocument:true,sourceText,exportResponse:new Response(await fictionalPdf(sourceText))});
+    const service=serviceAdapter(db),rpc=service.rpc,from=service.from;
+    let attempts=0,mails=0,deliveredToken;
+    const review=async()=>({data:(await db.query('select * from introducer_agreement_review_copies where agreement_id=$1',[agreement.id])).rows[0]});
+    service.from=table=>table==='introducer_google_agreement_operations'?from(table):{select:()=>({eq:()=>({
+      single:review,maybeSingle:table==='introducer_agreement_pdf_approvals'
+        ?async()=>({data:(await db.query('select * from introducer_agreement_pdf_approvals')).rows[0]}):review,gt:()=>({limit:async()=>({data:(await db.query('select expires_at from introducer_agreement_invitations where expires_at>now()')).rows})})
+    })})};
+    service.rpc=async(name,args)=>{
+      if(name==='freeze_introducer_review')return db.query('select freeze_introducer_review($1,$2)',[args.p_agreement,JSON.stringify(args.p_pdf)]);
+      if(name==='approve_introducer_review')return db.query('select approve_introducer_review($1,$2,$3)',[args.p_agreement,args.p_actor,JSON.stringify(args.p_review)]);
+      if(name!=='prepare_introducer_acceptance')return rpc(name,args);
+      attempts++;
+      await db.query('select prepare_introducer_acceptance($1,$2,$3)',[args.p_agreement,args.p_token_hash,JSON.stringify(args.p_pdf)]);
+      if(interrupted)throw Error('lost response');
+      return {};
+    };
+    const args={db:service,user:{id:actor},drive:f.drive,origin:'https://preview.example.test',
+      load:async()=>({introducer:{...intro,contact_email},policies:[policy],agreements:[agreement],operations:[]}),
+      body:{action:'send',confirmed:true,introducerId:intro.id,agreementId:agreement.id,requestId:op.id},
+      mail:async(a,to,id,link)=>{
+        assert.equal(to,contact_email);assert.equal(id,op.id);assert.equal(a.id,agreement.id);
+        assert.ok(link.startsWith('https://preview.example.test/introducer-agreement/accept#'));
+        deliveredToken=link.split('#')[1];
+        assert.ok((await review()).data.pdf_sha256);mails++;return {message_id:'mock',recipient:to};
+      }};
+    const action=(action,extra={})=>runGoogleAgreement({...args,body:{...args.body,requestId:randomUUID(),action,...extra}});
+    await db.exec('set role service_role');
+    const preview=await action('review');
+    assert.equal(hash(Buffer.from(preview.pdf,'base64')),preview.sha256);
+    assert.equal((await PDFDocument.load(Buffer.from(preview.pdf,'base64'))).getPageCount(),2);
+    assert.equal((await action('review')).sha256,preview.sha256);
+    assert.equal((await db.query('select * from introducer_agreement_invitations')).rows.length,0);
+    await assert.rejects(runGoogleAgreement(args),/approve the final PDF/);
+    await assert.rejects(db.query('select prepare_introducer_acceptance($1,$2,$3)',[agreement.id,hash('x'),'{}']),/missing approval/);
+    await assert.rejects(action('approve',{fingerprint:'wrong'}),/Confirm the exact/);
+    await assert.rejects(action('approve',{fingerprint:preview.fingerprint,confirmed:false}),/Confirm the exact/);
+    const approve=()=>action('approve',{fingerprint:preview.fingerprint});
+    const concurrent=await Promise.allSettled([approve(),approve()]);
+    assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
+    const evidence=(await db.query('select * from introducer_agreement_pdf_approvals')).rows[0];
+    assert.equal(evidence.approved_by,actor);assert.equal(evidence.recipient,contact_email);
+    assert.ok(evidence.approved_at);assert.equal(evidence.pdf_sha256,preview.sha256);
+    await db.exec('reset role');
+    await assert.rejects(db.exec('delete from introducer_agreement_pdf_approvals'),/immutable/);
+    await assert.rejects(db.exec('update introducer_agreement_pdf_approvals set version=2'),/immutable/);
+    for(const role of ['anon','authenticated']){
+      await db.exec('set role '+role);
+      await assert.rejects(db.exec('select * from introducer_agreement_pdf_approvals'),/permission denied/);
+      await assert.rejects(db.exec('select approve_introducer_review(null,null,null)'),/permission denied/);
+      await db.exec('reset role');
+    }
+    await assert.rejects(runGoogleAgreement({...args,drive:{verifyPrivateDraft:async()=>({version:'2'})}}),/Document changed/);
+    await assert.rejects(runGoogleAgreement({...args,load:async()=>({...await args.load(),introducer:{...intro,contact_email:'other@example.test'}})}),/needs updating/);
+    await assert.rejects(runGoogleAgreement({...args,load:async()=>({...await args.load(),policies:[{...policy,commission_percent:11}]})}),/needs updating/);
+    await db.exec('set role service_role');
+    assert.equal(attempts,0);assert.equal(mails,0);
+    assert.equal((await review()).data.pdf_base64,preview.pdf);
+    if(interrupted){
+      await assert.rejects(runGoogleAgreement(args),/lost response/);
+      await assert.rejects(runGoogleAgreement(args),/preparation interrupted/);
+    }else{
+      await runGoogleAgreement(args);await runGoogleAgreement(args);
+      const signer=acceptanceEvidence({full_name:'Jo Test',role:'Director',email:contact_email,
+        date:'2026-12-16',confirmed:true,authority:true,organisation:'Synthetic Partner'},contact_email);
+      const frozen=(await review()).data;
+      assert.equal(frozen.pdf_base64,preview.pdf);
+      const accepted=(await db.query('select accept_introducer_agreement($1,$2,$3) a',
+        [invitationHash(deliveredToken),signer,preview.sha256])).rows[0].a;
+      assert.equal(accepted.review_pdf_sha256,evidence.pdf_sha256);
+      assert.equal(accepted.evidence.email,contact_email);
+      const archived=await acceptedPdf(frozen,accepted,agreement.version);
+      assert.ok((await PDFDocument.load(archived)).getPageCount()>=3);
+    }
+    assert.equal(attempts,1);assert.equal(mails,interrupted?0:1);
+    assert.equal((await db.query('select token_hash from introducer_agreement_invitations')).rows.length,1);
+    assert.deepEqual((await db.query('select progress from introducer_google_agreement_operations where id=$1',[op.id])).rows[0].progress.recipient_create_diagnostic,diagnostic);
+    assert.ok(f.calls.every(c=>c.method==='GET'||c.url.includes('oauth2.googleapis')));
+  }finally{await db.close();}
 });
 test('lost copy response recovers tagged copy; missing uncertain copy never creates a second one',async()=>{
   const f=googleFixture({lostCopy:true});const op={id:'op',payload:{terms:terms()},progress:{copy_started:true}};
@@ -579,11 +553,11 @@ test('lost copy response recovers tagged copy; missing uncertain copy never crea
 test('accepted PDF has a separate fixed ID, readback hash and retry does not upload again',async()=>{
   const f=googleFixture();const gen={id:'generate',payload:{terms:terms()},progress:{}};
   await f.drive.generate(gen,async patch=>Object.assign(gen.progress,patch));
-  await f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,async patch=>Object.assign(gen.progress,patch));
+  const frozen={bytes:Buffer.from('%PDF-fixture'),sourceRevision:'1'};
   const archiveStart=f.calls.length;
   const a={...draft(),document_id:'doc'};const op={id:'op',progress:{}};
   const checkpoint=async patch=>Object.assign(op.progress,patch);
-  const first=await f.drive.archive(op,a,checkpoint);const second=await f.drive.archive(op,a,checkpoint);
+  const first=await f.drive.archive(op,a,checkpoint,frozen);const second=await f.drive.archive(op,a,checkpoint,frozen);
   assert.deepEqual(first,second);assert.equal(first.pdf_sha256,hash(Buffer.from('%PDF-fixture')));
   assert.equal(f.calls.filter(c=>c.url.includes('/upload/')).length,1);
   assert.equal(f.calls.slice(archiveStart).filter(c=>c.method==='PATCH' || c.method==='DELETE').length,0);
@@ -597,7 +571,7 @@ test('Google credentials fail closed and are not part of browser code',()=>{
   assert.doesNotMatch(migration,/alter table public.organisation_introducers|record_personal_referral_payment|organisation_commissions|organisation_revenue_events/);
 });
 
-test('permission creation saves only approved Google diagnostics and never exposes response text',async()=>{
+test('private export retains only approved Google diagnostics and never exposes response text',async()=>{
   const secret='jo@example.test private-file-999 token-secret';
   const acl='Bad Request. User message: "ACL change not allowed."';
   for(const [body,status,expected] of [
@@ -610,22 +584,13 @@ test('permission creation saves only approved Google diagnostics and never expos
     [{error:{status:secret,errors:[{reason:secret}],message:secret}},400,{status:null,reason:null,category:null}],
     [secret,400,{status:null,reason:null,category:null}],
   ]) {
-    const f=googleFixture({createResponse:typeof body==='string'?new Response(body,{status}):Response.json(body,{status})});
-    const progress={merged:true,recipient_create_diagnostic:{reason:'domainPolicy'}};
-    const patches=[];
-    const save=async patch=>{patches.push(patch);Object.assign(progress,patch);};
-    await assert.rejects(f.drive.grantRecipientAccess({...draft(),document_id:'doc'},intro.contact_email,save,progress),error=>{
+    const f=googleFixture({mergedDocument:true,exportResponse:typeof body==='string'?new Response(body,{status}):Response.json(body,{status})});
+    await assert.rejects(f.drive.reviewSnapshot({...draft(),document_id:'doc'}),error=>{
+      assert.deepEqual(f.drive.diagnostic(error),expected);
       assert.equal(error.message,'Google agreement operation failed (HTTP '+status+').');
       assert.ok(!JSON.stringify(error).includes(secret));return true;
     });
-    assert.equal(patches[0].recipient_create_diagnostic,null);
-    assert.deepEqual(progress.recipient_create_diagnostic,expected);
-    assert.equal(progress.recipient_http_status,status);
-    assert.equal(progress.recipient_stage,'create_requested');
-    assert.equal(progress.recipient_access_revoked,true);
-    assert.equal(progress.merged,true);
-    assert.doesNotMatch(JSON.stringify(patches),/jo@example|private-file|token-secret|User message/);
-    assert.equal(f.calls.filter(c=>c.method==='POST' && c.url.includes('/permissions')).length,1);
+    assert.equal(f.calls.some(c=>c.method!=='GET' && c.url.includes('/permissions')),false);
     assert.equal(f.copyCount(),0);
   }
 });

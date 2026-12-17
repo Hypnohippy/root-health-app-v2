@@ -1,14 +1,22 @@
 # Introducer Google Docs agreements
 
+## Release order
+
+Use the isolated migration and application together before release. The approval migration (20261216181500) replaces the previous freeze-and-invite function and intentionally blocks old Send callers. Pause administrator sends during rollout. Apply only this migration before deploying the compatible application. An application rollback requires leaving sends paused until the gated path is restored. Never revert acceptance evidence or grant Drive access to work around a failure.
+
+## Private delivery recovery
+
+Use the original pending Send only after confirming the same actor, version, recipient, terms and private source. A legacy sharing failure before invitation preparation is recoverable. Stop on unexpected grants, a preparation claim without a receipt, or uncertain email. Reconcile the immutable invitation, review hash, operation and provider receipt before any further action. Never cancel to bypass a claim. A confirmed receipt permits finishing without mailing again. Do not reprocess accepted versions.
+
 ## One-stage customer acceptance
 
-Root generates a native private Google Docs copy from the existing master using the current effective commercial policy and the dedicated Special Terms field (default `None`). Internal notes are excluded. The existing 14-placeholder checks, recipient hash/permission binding and `sendNotificationEmail=false` are unchanged. Root still reviews drafts before sending.
+Root generates a native private Google Docs copy from the existing master using the current effective commercial policy and the dedicated Special Terms field (default `None`). Internal notes are excluded. The 14-placeholder checks remain. Root verifies folder and source ownership and rejects extra permissions without altering them. No recipient Google access is requested. Root still reviews drafts before sending.
 
-Send freezes a private PDF review snapshot of that version before sending its invitation. Review PDFs are capped at 3 MB to keep the base64 public response below the serverless response-size limit; oversized documents fail before sending. A resend uses the same frozen snapshot, not subsequent Google edits. To change the agreement, generate and send a new version. The invitation email opens `/introducer-agreement/accept`; it does not ask the recipient to edit/return a Google Doc or create a Root account.
+Review Final PDF freezes a private copy without issuing an invitation. Inspect all pages, recipient, agreement wording, schedules and commercial details against the approved terms. Use the full PDF link if inline viewing is unavailable. Never approve a blank, partial or unapproved document. Approve PDF for Sending records one immutable administrator decision against the exact bytes and source version. Send remains separate. Any revision change blocks delivery and requires a revised version. Review PDFs are capped at 3 MB to keep the base64 public response below the serverless response-size limit; oversized documents fail before sending. Only after expiry can a new invitation be issued. A resend uses the same frozen snapshot, not subsequent Google edits. To change the agreement, generate and send a new version. The invitation email opens `/introducer-agreement/accept`; it does not ask the recipient to edit/return a Google Doc or create a Root account.
 
 The public form displays the frozen Agreement and Commercial Terms as a PDF, and collects full name, optional organisation, role/capacity, bound contact email, date, explicit acceptance and organisation authority when relevant. One Accept Agreement POST commits the acceptance evidence immediately. The customer sees the acceptance confirmation. There is no Root review/acceptance step afterward.
 
-The authoritative acceptance timestamp is server UTC; the customer-entered date is separate evidence. The frozen terms, reviewed PDF hash, consent wording and identity/authority assertions are immutable. The server does not independently verify the person's identity or organisational authority: the private invitation is a bearer capability, not qualified electronic-signature or identity verification. Legal review remains required.
+The authoritative acceptance timestamp is server UTC; the customer-entered date is separate evidence. The frozen terms, reviewed PDF hash, consent wording and identity/authority assertions are immutable. The server does not independently verify the person's identity or organisational authority: the private invitation is a bearer capability, not qualified electronic-signature or identity verification. Root's business owner approves the wording and commercial terms. The recipient may accept, negotiate or seek independent advice. Neither party is required to obtain solicitor approval.
 
 ## State and failure boundaries
 
@@ -44,11 +52,11 @@ The old completion page/API/HMAC code is removed. `GOOGLE_AGREEMENTS_RETURN_SECR
 
 Do not roll the application back across these migrations while customers can accept. Disable new agreement sends/acceptance endpoints for rollback; retain all evidence, review snapshots, tokens, operations and Drive PDFs. Never cascade-delete accepted history.
 
-## Branding and legal wording
+## Branding and agreement wording
 
 Native `files.copy` plus text-only `replaceAllText` preserves template image/header objects. The review PDF is exported from that copy; final PDF assembly retains those pages and appends evidence. Automated tests exercise native-copy/image handling and PDF page preservation. A fresh live Google Doc and PDF still need visual verification; mocked coverage is not proof of live Google rendering.
 
-`Draft for legal review` remains in the Google master and frozen review pages. After solicitor approval, update the master and generate new versions. Never rewrite historical accepted copies.
+Use Root electronic acceptance through the private invitation. Newly generated copies replace the master's obsolete return-by-email instruction. Review existing unsent drafts for this instruction before freezing. Never rewrite historical accepted copies.
 
 ## OAuth setup: stop here until authorised
 

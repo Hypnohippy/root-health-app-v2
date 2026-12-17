@@ -223,7 +223,7 @@ test("verified archived acceptance prepares one Preview identity and sends one a
   assert.equal(c.onboarding.agreement_id, ids.agreement);
   assert.equal(c.onboarding.acceptance_id, ids.acceptance);
   assert.equal(c.onboarding.recipient_email, introducer.contact_email);
-  assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
+  assert.equal(c.onboarding.activation_expires_at, "2026-11-25T12:00:00.000Z");
   assert.equal(c.calls.preview.length, 3);
   assert.equal(JSON.parse(c.calls.preview[0].options.body).action, "preflight");
   assert.equal(new URL(c.calls.preview[0].url).hostname, new URL(previewOrigin).hostname);
@@ -425,7 +425,7 @@ test("Preview prepare uncertainty is recorded and automatic retry does not dupli
   } });
   await assert.rejects(run(c), /could not confirm activation preparation/);
   assert.equal(c.onboarding.state, "activation_uncertain");
-  assert.equal(c.onboarding.activation_expires_at, "2026-11-24T12:15:00.000Z");
+  assert.equal(c.onboarding.activation_expires_at, "2026-11-25T12:00:00.000Z");
   assert.equal(c.calls.mail.length, 0);
   const count = c.calls.preview.length;
   const second = await run(c);
