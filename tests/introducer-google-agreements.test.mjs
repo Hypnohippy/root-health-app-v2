@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { fictionalPdf,fictionalText } from './fixtures/privateAgreement.mjs';
+import { OLD_RETURN_INSTRUCTION,ELECTRONIC_ACCEPTANCE } from '../lib/introducerGoogleAgreementTerms.js';
 import { PDFDocument } from 'pdf-lib';
 import { invitationHash,acceptanceEvidence,acceptedPdf } from '../lib/introducerAgreementAcceptance.js';
 import assert from 'node:assert/strict';
@@ -363,9 +365,10 @@ test('reported failed merged operation resumes under its original identity and c
 });
 
 function googleFixture({broad=false,lostCopy=false,preexistingRecipient=false,exportResponse=null,
-  mergedDocument=false,logo=false,inheritedRecipient=false,changed=false,download=true,wrongFolder=false}={}) {
+  sourceText=null,mergedDocument=false,logo=false,inheritedRecipient=false,changed=false,download=true,wrongFolder=false}={}) {
   const values=replacements(terms());let text=Object.keys(values).map(k=>`{{${k}}}`).join('\n');
-  if(mergedDocument)text=Object.values(values).join('\n');
+  text+='\n'+OLD_RETURN_INSTRUCTION;
+  if(mergedDocument)text=sourceText || Object.values(values).join('\n');
   let copyCount=0,storedPdf=null,exported=false;
   const calls=[],appProperties={rootAgreementOperation:'op'};
   const config={clientId:'fixture',clientSecret:'fixture',refreshToken:'fixture',folderId:'folder'};
@@ -430,7 +433,9 @@ test('fresh branded template uses native copy, text-only merge and exports that 
   const updates=f.calls.filter(c=>c.url.includes(':batchUpdate'));
   assert.equal(updates.length,1);
   assert.ok(JSON.parse(updates[0].body).requests.every(r=>Object.keys(r).length===1 && r.replaceAllText));
-  await f.drive.reviewSnapshot({...draft(),document_id:result.document_id});
+  const snapshot=await f.drive.reviewSnapshot({...draft(),document_id:result.document_id});
+  assert.ok(snapshot.sourceText.includes(ELECTRONIC_ACCEPTANCE));
+  assert.ok(!snapshot.sourceText.includes(OLD_RETURN_INSTRUCTION));
   assert.ok(f.calls.some(c=>c.url.includes(`/files/${result.document_id}/export?mimeType=application%2Fpdf`)));
   assert.equal(f.calls.some(c=>/documents.*create|deleteContentRange|deleteEmbeddedObject/.test(String(c.body))),false);
 });
@@ -458,8 +463,8 @@ for(const interrupted of [false,true])test('Outlook private delivery resumes ori
     const diagnostic={reason:'invalidSharingRequest'};
     await checkpoint(db,op,{recipient_create_diagnostic:diagnostic,recipient_access_revoked:true},'failed');
     await db.exec(fs.readFileSync('supabase/migrations/20261216181500_private_agreement_pdf_approval.sql','utf8'));
-    const pdf=await PDFDocument.create();pdf.addPage();pdf.addPage();
-    const f=googleFixture({mergedDocument:true,exportResponse:new Response(await pdf.save())});
+    const sourceText=fictionalText(agreement.terms_snapshot);
+    const f=googleFixture({mergedDocument:true,sourceText,exportResponse:new Response(await fictionalPdf(sourceText))});
     const service=serviceAdapter(db),rpc=service.rpc,from=service.from;
     let attempts=0,mails=0,deliveredToken;
     const review=async()=>({data:(await db.query('select * from introducer_agreement_review_copies where agreement_id=$1',[agreement.id])).rows[0]});

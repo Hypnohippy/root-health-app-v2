@@ -14,17 +14,18 @@ function ReviewFinalPdf({review,agreement,busy,onClose,onApprove}) {
   useEffect(()=>{
     const element=dialog.current;
     element.showModal();
-    element.scrollTop=0;
+    element.querySelector('[data-review-body]').scrollTop=0;
     return ()=>element.close();
   },[]);
   return <dialog ref={dialog} onCancel={onClose} aria-labelledby="final-pdf-heading"
     style={{width:'min(940px,94vw)',maxWidth:'94vw',maxHeight:'94dvh',padding:0,border:0,borderRadius:20,
-      color:'#20382d',background:'#faf9f3',boxShadow:'0 24px 80px #13291f40',overflowY:'auto',overflowWrap:'anywhere'}}>
-    <header style={{position:'sticky',top:0,background:'#20382d',color:'white',padding:'14px 18px',display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',zIndex:1}}>
+      color:'#20382d',background:'#faf9f3',boxShadow:'0 24px 80px #13291f40',overflow:'hidden',overflowWrap:'anywhere'}}>
+    <div style={{display:'grid',gridTemplateRows:'auto minmax(0,1fr)',gridTemplateColumns:'minmax(0,1fr)',maxHeight:'94dvh'}}>
+    <header style={{position:'static',background:'#20382d',color:'white',padding:'14px 18px',display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',zIndex:1}}>
       <h2 id="final-pdf-heading" style={{fontSize:19,margin:0,color:'inherit'}}>Review final PDF</h2>
       <button style={{...button,borderRadius:24}} onClick={onClose}>Close</button>
     </header>
-    <div style={{padding:'16px clamp(14px,3vw,28px)'}}>
+    <div data-review-body="true" style={{overflowY:'auto',overscrollBehavior:'contain',padding:'16px clamp(14px,3vw,28px)'}}>
       <strong>{t.introducer_name} &middot; Version {agreement.version}</strong>
       <p style={{margin:'6px 0'}}>{t.contact_name} &middot; {t.contact_email}</p>
       <p style={{margin:'6px 0'}}>{t.commission_percent}% {t.commission_structure==='recurring'?'recurring':'one-off'} commission on collected subscription revenue</p>
@@ -39,12 +40,13 @@ function ReviewFinalPdf({review,agreement,busy,onClose,onApprove}) {
       {!agreement.approvedAt && <>
         <label style={{display:'flex',gap:12,alignItems:'flex-start',padding:'18px 0',lineHeight:1.5}}>
           <input type="checkbox" style={{width:20,height:20,flexShrink:0}} checked={checked} onChange={e=>setChecked(e.target.checked)}/>
-          I have reviewed every page of this PDF, verified the recipient and commercial terms, and confirmed the required legal clearance. I approve this exact PDF for delivery.
+          I have reviewed this exact PDF, including the agreement wording, recipient and commercial terms. I approve it for delivery on behalf of Root.
         </label>
         <button disabled={busy || !checked} onClick={onApprove}
           style={{...button,background:'#20382d',color:'white',borderRadius:28,padding:'12px 20px',opacity:checked&&!busy?1:0.55}}>Approve PDF for Sending</button>
         <p style={{fontSize:14}}>Approval does not send an email. If the PDF is incomplete or unavailable, close without approving.</p>
       </>}
+    </div>
     </div>
   </dialog>;
 }

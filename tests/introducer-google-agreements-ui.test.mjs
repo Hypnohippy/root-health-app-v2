@@ -29,11 +29,9 @@ const scripts=['react/umd/react.development.js','react-dom/umd/react-dom.develop
 const folder=fs.mkdtempSync(path.join(os.tmpdir(),'root-google-agreement-ui-'));
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const component=code.replaceAll('</script','<\/script');
-const {PDFDocument}=await import('pdf-lib');
-const sample=await PDFDocument.create();
-sample.addPage().drawText('Fictional review - page one',{x:40,y:760,size:24});
-sample.addPage().drawText('Fictional commercial terms - page two',{x:40,y:760,size:24});
-const pdf=Buffer.from(await sample.save());
+const {fictionalPdf,fictionalText,sampleTerms}=await import('./fixtures/privateAgreement.mjs');
+const uiTerms={...sampleTerms,introducer_name:'Synthetic Partner With A Long Organisation Name'};
+const pdf=await fictionalPdf(fictionalText(uiTerms));
 const sha256=(await import('node:crypto')).createHash('sha256').update(pdf).digest('hex');
 const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:20px;font:15px Arial;background:#f5f7f8;color:#1b2730}main{max-width:800px;margin:auto}button:disabled{opacity:.5;cursor:default}a{text-decoration:none;display:inline-block}*{box-sizing:border-box}summary{cursor:pointer}h1{font-size:22px}</style></head><body><main><h1>Introducer fixture</h1><div id="root"></div><pre id="result" hidden></pre></main><script>window.addEventListener('error',event=>{document.getElementById('result').textContent=JSON.stringify({scriptError:event.message});});</script><script>${scripts}</script><script>
 const intro={id:'11111111-1111-4111-8111-111111111111',name:'Synthetic Partner With A Long Organisation Name'};
@@ -44,7 +42,7 @@ const publicState=scenario==='terms_error'?${JSON.stringify(invalidPublicState)}
 const pending=publicState.operations[0];
 document.body.style.width=new URLSearchParams(location.search).get('width')+'px';
 document.body.style.maxWidth='100%';
-const terms={introducer_name:intro.name,contact_name:'Jo Test',contact_email:'test@example.test',market:'both',commission_percent:20,commission_structure:'recurring',special_terms:'None'};
+const terms=${JSON.stringify(uiTerms)};
 let row=null,writes=[],confirmations=[],shouldConfirm=true;
 let sessionCalls=0;
 window.confirm=text=>{confirmations.push(text);return shouldConfirm;};
@@ -92,10 +90,18 @@ const click=label=>{const button=[...document.querySelectorAll('button')].find(b
     modal.querySelector('header').getBoundingClientRect().top<0 || !modal.textContent.includes(terms.contact_email) ||
     !modal.textContent.includes('Version 1') || !modal.textContent.includes('20%'))throw Error('Review layout or identity invalid');
   if(![...modal.querySelectorAll('button')].find(b=>b.textContent==='Approve PDF for Sending').disabled)throw Error('Approval missing explicit consent');
+  if(modal.textContent.includes('legal clearance') || !modal.textContent.includes('agreement wording, recipient and commercial terms'))throw Error('Incorrect approval statement');
+  const panel=modal.querySelector('[data-review-body]');
+  const header=modal.querySelector('header').getBoundingClientRect();
+  const recipient=panel.querySelector('p').getBoundingClientRect();
+  if(panel.scrollTop || panel.getBoundingClientRect().top<header.bottom-1 || recipient.top<header.bottom ||
+    recipient.bottom>innerHeight || panel.scrollWidth>panel.clientWidth+1)throw Error('Recipient obscured by heading');
   if(scenario==='preview'){
     document.getElementById('result').textContent=JSON.stringify({opened:true});return;
   }
-  modal.scrollTop=modal.scrollHeight;
+  panel.scrollTop=panel.scrollHeight;
+  if(modal.querySelector('header').getBoundingClientRect().bottom!==header.bottom ||
+    panel.querySelector('button').getBoundingClientRect().bottom>innerHeight)throw Error('Approval inaccessible after scroll');
   modal.querySelector('input').click();await wait();click('Approve PDF for Sending');await wait();
   if(document.querySelector('dialog[open]') || send().disabled)throw Error('Approval did not unlock Send');
   shouldConfirm=false;click('Send Agreement');await wait();const declined=writes.length===3;

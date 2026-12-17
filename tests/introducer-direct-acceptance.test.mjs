@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import { randomUUID,randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { PDFDocument,PDFName } from 'pdf-lib';
-import { acceptanceOrigin,invitationHash,acceptanceEvidence,acceptedPdf,fulfilAcceptance,prepareAcceptanceInvitation } from '../lib/introducerAgreementAcceptance.js';
+import { fictionalPdf,fictionalText,sampleTerms } from './fixtures/privateAgreement.mjs';
+import { verifyContract } from '../lib/introducerAgreementCompleteness.js';
+import { OLD_RETURN_INSTRUCTION,ELECTRONIC_ACCEPTANCE } from '../lib/introducerGoogleAgreementTerms.js';
+import { administratorReview,acceptanceOrigin,invitationHash,acceptanceEvidence,acceptedPdf,fulfilAcceptance,prepareAcceptanceInvitation } from '../lib/introducerAgreementAcceptance.js';
 import { ACCEPTANCE_TEXT,AUTHORITY_TEXT } from '../lib/introducerAgreementConsent.js';
 import { agreementAcceptanceNotifier,agreementMail } from '../lib/introducerAgreementEmail.js';
 import { hash,termsHash } from '../lib/introducerGoogleAgreementTerms.js';
@@ -116,12 +119,40 @@ test('identity, matching email, date, consent and organisation authority are req
     assert.throws(()=>acceptanceEvidence({...evidence(),...patch},terms.contact_email));
   assert.equal(acceptanceEvidence({...evidence(),organisation:'',authority:false},terms.contact_email).authority,false);
 });
+test('contract completeness rejects missing sections, hollow clauses, stale terms and malformed exports',async()=>{
+  const text=fictionalText();
+  const valid=await fictionalPdf(text);
+  await verifyContract(valid,sampleTerms,text);
+  await assert.rejects(verifyContract(valid,sampleTerms,text+' Additional missing source text.'),/incomplete/);
+  await assert.rejects(verifyContract(valid.subarray(0,-32),sampleTerms,text),/incomplete/);
+  for(const broken of ['', 'Commercial terms only',text.replace('12. DATA PROTECTION',''),
+    text.replace('Each party is responsible for protecting information in this example.',''),
+    text.replace('jo@example.test','other@example.test'),text.replace('Commission: 20%','Commission: 200%'),
+    text.replace('Jo Test','{{CONTACT_NAME}}'),text.replace('Special terms: None','Special terms: None plus fees'),
+    text.replace('Accepted by:',''),text.replace('End of Agreement',''),text.replace(ELECTRONIC_ACCEPTANCE,OLD_RETURN_INSTRUCTION)]) {
+    await assert.rejects(verifyContract(await fictionalPdf(broken),sampleTerms,broken),/incomplete/);
+  }
+});
+test('incomplete PDF cannot reach freeze, approval or invitation creation through server calls',async()=>{
+  const bytes=await fictionalPdf('ROOT HEALTH INTRODUCER AGREEMENT');
+  const pdf={pdf_base64:bytes.toString('base64'),pdf_sha256:hash(bytes),source_revision:'1'};
+  const agreement={id:randomUUID(),status:'draft',terms_snapshot:sampleTerms};
+  let stored=null,calls=0;
+  const db={from:()=>({select:()=>({eq:()=>({maybeSingle:()=>({data:stored}),gt:()=>({limit:()=>({data:[]})})})})}),
+    rpc:()=>{calls++;throw Error('unexpected write');}};
+  const drive={reviewSnapshot:async()=>({...pdf,sourceText:'ROOT HEALTH INTRODUCER AGREEMENT'})};
+  const request=action=>administratorReview({db,drive,agreement,user:{id:actor},body:{action,confirmed:true}});
+  await assert.rejects(request('review'),/incomplete/);
+  stored=pdf;
+  await assert.rejects(request('approve'),/incomplete/);
+  await assert.rejects(prepareAcceptanceInvitation(db,drive,agreement,'https://example.test',()=>{calls++;}),/incomplete/);
+  assert.equal(calls,0);
+});
 test('invitation creation stores only a random token hash and reuses the frozen review copy',async()=>{
-  const pdf=await PDFDocument.create();pdf.addPage();
-  const bytes=Buffer.from(await pdf.save());let saved,claims=0,active=[],stored;
+  const bytes=await fictionalPdf();let saved,claims=0,active=[],stored;
   const review={pdf_base64:bytes.toString('base64'),pdf_sha256:hash(bytes),source_revision:'v1'};
   stored=review;
-  const agreement={id:randomUUID(),status:'sent',version:1,terms_snapshot:terms,terms_hash:termsHash(terms),document_id:'doc'};
+  const agreement={id:randomUUID(),status:'sent',version:1,terms_snapshot:sampleTerms,terms_hash:termsHash(sampleTerms),document_id:'doc'};
   const approval={agreement_id:agreement.id,version:1,recipient:terms.contact_email,terms_hash:agreement.terms_hash,
     document_id:'doc',source_revision:'v1',pdf_sha256:review.pdf_sha256};
   const db={from:table=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:table==='introducer_agreement_pdf_approvals'?approval:review}),single:async()=>({data:stored}),
