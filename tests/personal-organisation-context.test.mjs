@@ -123,7 +123,7 @@ test("Personal-first and Workplace-first keep both controls and recheck the sele
     },out,React,window,window);
     return out;
   }
-  const context = await compile("context/RootContext.js",{"../lib/rootIdentity":f});
+  const context = await compile("context/RootContext.js",{"../lib/rootIdentity":f,"next/navigation":{usePathname:()=>window.location.href}});
   const Switcher = (await compile("components/ExperienceSwitcher.js",{"../context/RootContext":context})).default;
   const LoginChoice = (await compile("app/choose-experience/page.js",{"../../lib/rootIdentity":f})).default;
   const Label = await compile("components/WorkplaceLabel.js",{"../context/RootContext":context});

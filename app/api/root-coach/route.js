@@ -1,3 +1,4 @@
+import { asksForContact } from "../../../lib/supportDirectory.js";
 import { buildRootCoachInvestigationPolicy } from "../../../lib/rootCoachInvestigationPolicy.js";
 import {
   buildActiveInvestigationFocusReply,
@@ -12,6 +13,12 @@ import {
   requireRootCoachOwner,
   rootCoachRequestErrorResponse,
 } from "../../../lib/rootCoachRequestSecurity.js";
+import {
+  buildWorkplaceSupportSafetyReply,
+  classifyWorkplaceSupportSafety,
+  guardWorkplaceSupportResponse,
+  WORKPLACE_SUPPORT_INSTRUCTIONS,
+} from "../../../lib/workplaceSupportSafety.js";
 
 export const runtime = "nodejs";
 
@@ -235,23 +242,28 @@ export async function POST(req) {
     const clean = String(message || "").trim();
 const lowerMessage = clean.toLowerCase();
 
-const crisisDetected =
-  lowerMessage.includes("kill myself") ||
-  lowerMessage.includes("want to die") ||
-  lowerMessage.includes("end my life") ||
-  lowerMessage.includes("suicide") ||
-  lowerMessage.includes("suicidal") ||
-  lowerMessage.includes("i feel suicidal") ||
-  lowerMessage.includes("thinking of ending it") ||
-  lowerMessage.includes("hurt myself") ||
-  lowerMessage.includes("self harm") ||
-  lowerMessage.includes("can't go on") ||
-  lowerMessage.includes("cannot go on") ||
-  lowerMessage.includes("everyone would be better without me") ||
-  lowerMessage.includes("i want to disappear") ||
-  lowerMessage.includes("don’t want to be here") ||
-  lowerMessage.includes("dont want to be here") ||
-  lowerMessage.includes("better off dead");
+const supportSafety = classifyWorkplaceSupportSafety({
+  message: clean,
+  recentUserMessages: Array.isArray(conversation)
+    ? conversation.filter((item) => item?.role === "user").map((item) => item?.content)
+    : [],
+});
+const crisisDetected = supportSafety.level === "urgent";
+if (supportSafety.level === "routine" && asksForContact(clean)) {
+  return Response.json({reply:"You can choose a service in the checked contact details here. We can keep talking, too."});
+}
+
+if (supportSafety.level !== "routine") {
+  return Response.json({
+    reply: buildWorkplaceSupportSafetyReply(supportSafety.level),
+    reflectiveOptions: [],
+    crisisMode: crisisDetected,
+    safetyCheckRequired: supportSafety.level === "check",
+    safetyEscalation: true,
+    emotionalState: crisisDetected ? "crisis" : "distressed",
+    safetyPage: "/safety",
+  }, { headers: { "Cache-Control": "no-store" } });
+}
 
     if (
       !crisisDetected &&
@@ -298,26 +310,6 @@ if (
   emotionalState = "distressed";
 }
 
-if (crisisDetected) {
-  emotionalState = "crisis";
-}
-
-if (crisisDetected) {
-  return Response.json({
-    reply:
-      "I’m really glad you said this out loud.\n\n" +
-      "This is a safety moment, not something to sit with alone.\n\n" +
-      "If you feel at immediate risk of harming yourself, please call 999 now or go to A&E.\n\n" +
-      "If you are in the UK or ROI, Samaritans are available 24/7 on 116 123.\n\n" +
-      "You can also contact NHS 111 if you need urgent mental health support but are not in immediate danger.\n\n" +
-      "For the next few minutes, move close to another person if you can, or message someone you trust: “I’m not safe on my own right now. Can you stay with me?”\n\n" +
-      "Stay with the next minute only. You do not need to solve your life right now.",
-
-    reflectiveOptions: [],
-
-    crisisMode: true,
-  });
-}
     const foodSafety = foodPlanSafetyDecision({
       message: clean,
       allergies: profile?.allergies,
@@ -371,12 +363,13 @@ const rootContext = buildRootContext({
 
     if (!apiKey) {
       return Response.json({
-        reply: "OpenAI key missing — cannot generate coach response.",
-      });
+        reply: "Root could not complete that response. Please try again, or use the Safety & Boundaries page for urgent support.",
+      }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
 
 const systemPrompt = `
 You are Root Coach, one calm unified health guide.
+${WORKPLACE_SUPPORT_INSTRUCTIONS}
 ${buildRootCoachInvestigationPolicy({ profile: effectiveProfile, discovery: personalKnowledge?.discovery })}
 Evidence-first coaching
 
@@ -782,7 +775,7 @@ Emotional state response rule:
 - stressed: slow the pace, reduce pressure, and offer one grounded next step.
 - overwhelmed: keep the response shorter, reduce analysis, prioritise grounding and simplicity.
 - distressed: do not go into deep reflection; encourage human support, emotional safety, and one immediate stabilising action.
-- crisis: normal coaching must stop and crisis support should be prioritised.
+- For immediate danger prioritise emergency help while remaining available for support.
 MODE PRIORITY RULE:
 
 The selected coach mode is the lead lens.
@@ -1060,7 +1053,7 @@ When the user is describing a pattern that would benefit from a Mind & Emotions 
 Use this mapping:
 - guilt, shame, self-criticism, negative thoughts, worry loops, pressure, catastrophising → CBT-style reframing
 - anxiety, overwhelm, panic, racing thoughts, high intensity emotion → Breathwork
-- trauma, flashback, unsafe feeling, numb, detached, triggered → EMDR-informed grounding
+- trauma, flashback, unsafe feeling, numb, detached, triggered → offer gentle orientation or grounding only if the user wants it; do not invite detailed trauma recall
 - sadness, confusion, emotional heaviness, recurring patterns → Journaling prompts
 - stuck, low motivation, lost direction, avoiding action → Values & behaviour change
 - tense, wired, unable to settle → Hypnotherapy-style calming
@@ -1430,16 +1423,16 @@ Use phrases like:
     });
 
     if (!openAIResponse.ok) {
-      const errorText = await openAIResponse.text();
       return Response.json({
-        reply: "AI error: " + errorText,
-      });
+        reply: "Root could not complete that response. Please try again, or use the Safety & Boundaries page for urgent support.",
+      }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
 
     const data = await openAIResponse.json();
-    const reply =
+    const rawReply =
       data?.choices?.[0]?.message?.content ||
       "I’m here with you. Let’s slow this down and look at one thing at a time.";
+    const reply = guardWorkplaceSupportResponse(clean, rawReply);
 
     const reflectiveOptions = [];
     let coachEscalation = null;
@@ -1498,10 +1491,8 @@ return Response.json({
   emotionalState,
 }); 
   } catch (err) {
-    console.error("ROOT COACH ERROR:", err);
-
     return Response.json({
-      reply: "Error: " + (err.message || "Unknown error"),
+      reply: "Root could not complete that response. Please try again, or use the Safety & Boundaries page for urgent support.",
     });
   }
 }

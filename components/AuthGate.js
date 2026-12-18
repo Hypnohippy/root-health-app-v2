@@ -33,6 +33,9 @@ export default function AuthGate({ children }) {
     setRedirecting(false);
   }, [identity, loading, pathname, router]);
 
+  // The public directory must render even while authentication is unavailable.
+  if (pathname === "/safety") return children;
+
   const destination = !loading && getRootDestination(identity, pathname);
   if (loading || redirecting || (destination && destination !== pathname)) {
     return (

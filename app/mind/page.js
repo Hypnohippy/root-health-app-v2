@@ -4,6 +4,9 @@ import usePersonalFeedback from "../../components/usePersonalFeedback";
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import SupportOptions from "../../components/SupportOptions";
+import { supportTopic } from "../../lib/supportDirectory.js";
+import { classifyWorkplaceSupportSafety, buildWorkplaceSupportSafetyReply } from "../../lib/workplaceSupportSafety.js";
 import MindJourney from "./MindJourney";
 import Nav from "../../components/Nav";
 import RootEnso from "../../components/RootEnso";
@@ -374,7 +377,7 @@ if (
     notice:
       "This may not simply be about work performance. It may be about feeling trapped between protecting yourself and protecting your livelihood. When people feel powerless, fear and frustration often appear together.",
     question:
-      "If losing your job were not a concern, what would you want to say or do differently?",
+      "What would help you feel safer and more supported right now, without requiring you to decide whether to take action?",
     reframe:
       "Feeling unable to challenge unfair behaviour does not mean you are weak. It may mean you are trying to balance safety, income, and self-respect at the same time. The challenge is finding a response that protects all three as much as possible.",
     nextStep:
@@ -634,6 +637,7 @@ useEffect(() => {
   const [automaticThought, setAutomaticThought] = useState("");
   const [emotion, setEmotion] = useState("");
   const [intensity, setIntensity] = useState("5");
+  const [support, setSupport] = useState(null);
   const [reframe, setReframe] = useState("");
   const [nextStep, setNextStep] = useState("");
 
@@ -678,6 +682,7 @@ const speakText = (text, onFinished = null) => {
     setAutomaticThought("");
     setEmotion("");
     setIntensity("5");
+    setSupport(null);
     setReframe("");
     setNextStep("");
     setJournalText("");
@@ -782,6 +787,14 @@ const visibleTools = activeState
   };
 
   const generateReframe = () => {
+    const message = [situation, automaticThought, emotion].join(". ");
+    const { level } = classifyWorkplaceSupportSafety({ message });
+    setSupport({ topic: supportTopic(message, level), reply: buildWorkplaceSupportSafetyReply(level) });
+    if (level !== "routine") {
+      setReframe("");
+      setNextStep("");
+      return;
+    }
 const generatedReframe = buildReframe({
   situation,
   automaticThought,
@@ -919,6 +932,7 @@ const generatedReframe = buildReframe({
            <RootEnso size={72} />
             <p style={styles.kicker}>Root Mind Library</p>
             <h1 style={styles.title}>Mind & Emotions</h1>
+            <a href="/safety#support" style={{color:"inherit"}} target="_blank" rel="noreferrer">Find human support ↗</a>
             <p style={styles.subtitle}>
               Guided emotional tools for calming the nervous system, reframing
               thoughts, grounding the body, and choosing steadier action.
@@ -1370,6 +1384,8 @@ const { error } = await supabase
                 Create reframe
               </button>
 
+              {support?.reply && <p role="status" style={styles.resultText}>{support.reply}</p>}
+              {support?.topic && <SupportOptions key={support.topic} topic={support.topic} />}
               {reframe && (
                 <div style={styles.resultCard}>
                   <p style={styles.resultLabel}>Root reframe</p>
