@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { corporateEmailUrl } from "../../../../lib/corporateEmailUrl";
+import { verifiedPeriodEnd, invoiceSubscriptionId } from "../../../../lib/subscriptionCoverage.js";
 import Stripe from "stripe";
 import nodemailer from "nodemailer";
 
@@ -43,6 +44,7 @@ function buildAdminClient() {
 async function updateOrganisation({
   organisationId,
   values,
+  matchingSubscription,
 }) {
   if (!organisationId) {
     throw new Error(
@@ -53,11 +55,9 @@ async function updateOrganisation({
   const supabase =
     buildAdminClient();
 
-  const {
-    error,
-  } =
-    await supabase
-      .from("organisations")
+  // Provider events can update genuine billing state, never Root's independent demo decision.
+  if (Object.hasOwn(values, "demonstration_access")) throw new Error("Unexpected billing field");
+  let update = supabase.from("organisations")
       .update({
         ...values,
 
@@ -68,6 +68,8 @@ async function updateOrganisation({
         "id",
         organisationId
       );
+  if (matchingSubscription) update = update.eq("stripe_subscription_id", matchingSubscription);
+  const { error } = await update;
 
   if (error) {
     throw error;
@@ -855,15 +857,16 @@ async function activateDirectPaidFromCheckout(
       : session.customer?.id ||
         null;
 
-  let subscriptionStatus =
-    "active";
+  if (!subscriptionId) throw new Error("Missing checkout subscription");
+  let paidThrough;
+  let subscriptionStatus;
 
   if (subscriptionId) {
     const subscription =
-      await stripe.subscriptions.retrieve(
-        subscriptionId
-      );
+      await stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] });
 
+    paidThrough = verifiedPeriodEnd(subscription);
+    if (!paidThrough) throw new Error("Checkout coverage has not been confirmed");
     subscriptionStatus =
       String(
         subscription?.status ||
@@ -923,6 +926,7 @@ async function activateDirectPaidFromCheckout(
         stripe_subscription_id:
           subscriptionId,
 
+        paid_through: paidThrough,
         paid_at:
           now,
       })
@@ -1015,15 +1019,16 @@ async function activateFromCheckout(
       : session.customer?.id ||
         null;
 
-  let subscriptionStatus =
-    "active";
+  if (!subscriptionId) throw new Error("Missing checkout subscription");
+  let paidThrough;
+  let subscriptionStatus;
 
   if (subscriptionId) {
     const subscription =
-      await stripe.subscriptions.retrieve(
-        subscriptionId
-      );
+      await stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] });
 
+    paidThrough = verifiedPeriodEnd(subscription);
+    if (!paidThrough) throw new Error("Checkout coverage has not been confirmed");
     subscriptionStatus =
       subscription?.status ||
       "active";
@@ -1048,8 +1053,8 @@ async function activateFromCheckout(
     organisationId,
 
     values: {
-      subscription_status:
-        "active",
+      paid_through: paidThrough,
+      subscription_status: subscriptionStatus,
 
       subscription_active:
         true,
@@ -1074,16 +1079,21 @@ async function activateFromCheckout(
 async function updateFromSubscription(
   subscription
 ) {
-  const organisationId =
-    subscription?.metadata
-      ?.organisation_id;
-
+  const period = verifiedPeriodEnd(subscription);
+  const admin = buildAdminClient();
+  if (!subscription?.id) return;
+  // Both trial conversions and direct-paid setup resolve through the bound
+  // subscription. A delayed cancellation must never disable its replacement.
+  const { data: bound, error } = await admin.from("organisations").select("id")
+    .eq("stripe_subscription_id", subscription.id).maybeSingle();
+  if (error) throw error;
+  const organisationId = bound?.id;
   if (!organisationId) {
-    console.log(
-      "ROOT WEBHOOK SUBSCRIPTION WITHOUT ORGANISATION METADATA:",
-      subscription?.id
-    );
-
+    if (period && subscription.metadata?.application_id) {
+      const pending = await admin.from("organisation_applications").update({ paid_through: period })
+        .eq("id", subscription.metadata.application_id).eq("stripe_subscription_id", subscription.id);
+      if (pending.error) throw pending.error;
+    }
     return;
   }
 
@@ -1100,13 +1110,10 @@ async function updateFromSubscription(
   await updateOrganisation({
     organisationId,
 
+    matchingSubscription: subscription.id,
     values: {
-      subscription_status:
-        isActive
-          ? "active"
-          : status ||
-            "inactive",
-
+      ...(period ? { paid_through: period } : {}),
+      subscription_status: status || "inactive",
       subscription_active:
         isActive,
 
@@ -1135,21 +1142,14 @@ async function updateFromSubscription(
 async function handleInvoicePaid(
   invoice
 ) {
-  const subscriptionId =
-    typeof invoice?.subscription ===
-    "string"
-      ? invoice.subscription
-      : invoice?.subscription?.id ||
-        null;
+  const subscriptionId = invoiceSubscriptionId(invoice);
 
   if (!subscriptionId) {
     return;
   }
 
   const subscription =
-    await stripe.subscriptions.retrieve(
-      subscriptionId
-    );
+    await stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] });
 
   /*
    * Keep the existing Root Workplace
@@ -1716,52 +1716,9 @@ async function handleInvoicePaid(
     commissionAmount
   );
 }
-async function handleInvoiceFailed(
-  invoice
-) {
-  const subscriptionId =
-    typeof invoice?.subscription ===
-    "string"
-      ? invoice.subscription
-      : invoice?.subscription?.id ||
-        null;
-
-  if (!subscriptionId) {
-    return;
-  }
-
-  const subscription =
-    await stripe.subscriptions.retrieve(
-      subscriptionId
-    );
-
-  const organisationId =
-    subscription?.metadata
-      ?.organisation_id;
-
-  if (!organisationId) {
-    return;
-  }
-
-  await updateOrganisation({
-    organisationId,
-
-    values: {
-      subscription_status:
-        "payment_issue",
-
-      subscription_active:
-        false,
-
-      stripe_subscription_id:
-        subscriptionId,
-    },
-  });
-
-  console.log(
-    "ROOT WORKPLACE PAYMENT ISSUE:",
-    organisationId
-  );
+async function handleInvoiceFailed(invoice) {
+  const id = invoiceSubscriptionId(invoice);
+  if (id) await updateFromSubscription(await stripe.subscriptions.retrieve(id, { expand: ["latest_invoice"] }));
 }
 
 export async function POST(request) {
@@ -1856,9 +1813,7 @@ export async function POST(request) {
         break;
 
       case "customer.subscription.updated":
-        await updateFromSubscription(
-          event.data.object
-        );
+        await updateFromSubscription(await stripe.subscriptions.retrieve(event.data.object.id, { expand: ["latest_invoice"] }));
 
         break;
 

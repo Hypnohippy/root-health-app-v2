@@ -1,4 +1,5 @@
 "use client";
+import WorkplaceLabel from "../../components/WorkplaceLabel";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import ExecutiveBusinessEvidence from "../../components/ExecutiveBusinessEvidence";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
@@ -1096,6 +1097,7 @@ return (
             ROOT
           </p>
 
+          <WorkplaceLabel />
           <h1 style={styles.briefTitle}>
             Organisational Intelligence
             Review

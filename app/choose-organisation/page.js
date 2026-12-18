@@ -53,46 +53,8 @@ export default function ChooseOrganisationPage() {
       return;
     }
 
-    const {
-      data: membershipData,
-      error: membershipError,
-    } =
-      await supabase
-        .from(
-          "organisation_members"
-        )
-        .select(
-          `
-            id,
-            organisation_id,
-            organisation_unit_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .eq(
-          "user_id",
-          user.id
-        );
-
-    if (membershipError) {
-      setMessage(
-        "Root could not load your organisation choices."
-      );
-
-      setLoading(false);
-      return;
-    }
-
-    const safeMemberships =
-      Array.isArray(
-        membershipData
-      )
-        ? membershipData
-        : [];
+    const verified = await getRootIdentity();
+    const safeMemberships = verified?.organisations || [];
 
     if (
       safeMemberships.length === 0
@@ -113,66 +75,9 @@ export default function ChooseOrganisationPage() {
       return;
     }
 
-    const organisationIds =
-      [
-        ...new Set(
-          safeMemberships
-            .map(
-              (membership) =>
-                membership
-                  .organisation_id
-            )
-            .filter(Boolean)
-        ),
-      ];
-
-    const {
-      data: organisationData,
-      error: organisationError,
-    } =
-      await supabase
-        .from("organisations")
-        .select(
-          `
-            id,
-            name
-          `
-        )
-        .in(
-          "id",
-          organisationIds
-        );
-
-    if (organisationError) {
-      setMessage(
-        "Root could not load the organisation names."
-      );
-
-      setLoading(false);
-      return;
-    }
-
-    const organisationMap =
-      {};
-
-    (
-      Array.isArray(
-        organisationData
-      )
-        ? organisationData
-        : []
-    ).forEach(
-      (organisation) => {
-        organisationMap[
-          organisation.id
-        ] =
-          organisation;
-      }
-    );
-
-    setOrganisations(
-      organisationMap
-    );
+    setOrganisations(Object.fromEntries(safeMemberships.map(m => [
+      m.organisation_id, { name: m.organisationName },
+    ])));
 
     setMemberships(
       safeMemberships
@@ -259,11 +164,8 @@ export default function ChooseOrganisationPage() {
      * selected membership actually has
      * an HR / organisation admin role.
      */
-    const hasWorkplaceRole =
-      membership.role ===
-        "hr_admin" ||
-      membership.role ===
-        "organisation_admin";
+    const hasWorkplaceRole = membership.covered &&
+      ["hr_admin", "organisation_admin"].includes(membership.role);
 
     if (hasWorkplaceRole) {
       localStorage.setItem(
@@ -309,7 +211,15 @@ export default function ChooseOrganisationPage() {
      * connected anonymously to the
      * selected organisation.
      */
-    if (!hasWorkplaceRole) {
+    if (!identity.workplace?.activeOrganisation) {
+      if (membership.billing && !membership.covered) {
+        window.location.href = "/organisations/billing";
+        return;
+      }
+      if (!identity.capabilities?.canUsePersonal) {
+        window.location.href = "/personal/join?coverage=ended";
+        return;
+      }
       setActiveExperience(
         "personal"
       );
@@ -434,9 +344,8 @@ export default function ChooseOrganisationPage() {
                         .membershipMeta
                     }
                   >
-                    {roleLabel(
-                      membership.role
-                    )}
+                    {membership.covered ? roleLabel(membership.role) :
+                      (membership.billing ? "Owner · Billing only" : "Workplace access ended")}
 
                     {membership.department
                       ? ` · ${membership.department}`
@@ -449,7 +358,9 @@ export default function ChooseOrganisationPage() {
                         .continueText
                     }
                   >
-                    {membership.role === "hr_admin" || membership.role === "organisation_admin"
+                    {!membership.covered && membership.role === "organisation_admin"
+                      ? "Manage billing →"
+                      : membership.covered && (membership.role === "hr_admin" || membership.role === "organisation_admin")
                       ? "Choose Personal or Workplace →"
                       : "Continue to Personal →"}
                   </span>

@@ -1094,9 +1094,11 @@ console.log("VOICE CONTEXT SENT:", {
   journalEntries: journalEntries?.length || 0,
   coachMode,
 });
+  const { data: voiceSession } = await supabase.auth.getSession();
   const sdpResponse = await fetch("/api/realtime-session", {
   method: "POST",
   headers: {
+    Authorization: `Bearer ${voiceSession.session?.access_token || ""}`,
     "Content-Type": "application/json",
   },
  body: JSON.stringify({

@@ -1,6 +1,10 @@
 export const runtime = "nodejs";
 
+import { personalAccessDenied } from "../../../lib/personalAccess.server.js";
+
 export async function POST(req) {
+  const denied = await personalAccessDenied(req);
+  if (denied) return denied;
   try {
     const incomingForm = await req.formData();
 

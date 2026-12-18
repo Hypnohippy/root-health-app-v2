@@ -253,6 +253,13 @@ export async function POST(request) {
         .NEXT_PUBLIC_SITE_URL ||
       "https://roothealth.app";
 
+    const access = await supabase.rpc("root_access_context");
+    if (access.error || !access.data) {
+      return NextResponse.json({ error: "Please retry after Root verifies your subscription." }, { status: 503 });
+    }
+    if (access.data.personal) {
+      return NextResponse.json({ error: "Your Personal subscription is already active." }, { status: 409 });
+    }
     const admin = createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -431,7 +438,9 @@ export async function GET(request) {
       .select("user_id")
       .eq("user_id", data.user.id)
       .eq("stripe_subscription_id", checkout.subscription.id)
-      .eq("subscription_status", "active")
+      .in("subscription_status", ["active", "trialing"])
+      .lte("current_period_start", new Date().toISOString())
+      .gt("current_period_end", new Date().toISOString())
       .eq("subscription_active", true)
       .maybeSingle();
 

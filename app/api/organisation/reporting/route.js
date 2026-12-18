@@ -42,6 +42,8 @@ export async function GET(request) {
         name: sourceOrganisation.name,
         trial_start: sourceOrganisation.trial_start,
         trial_end: sourceOrganisation.trial_end,
+        demonstration_access: sourceOrganisation.demonstration_access === true,
+        paid_through: sourceOrganisation.paid_through,
         status: sourceOrganisation.status,
         subscription_status: sourceOrganisation.subscription_status,
         subscription_plan: sourceOrganisation.subscription_plan,

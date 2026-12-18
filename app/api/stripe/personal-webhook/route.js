@@ -1,3 +1,4 @@
+import { verifiedPeriodEnd } from "../../../../lib/subscriptionCoverage";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
@@ -59,7 +60,7 @@ async function syncPersonalSubscription(subscription, checkoutSession = null) {
 
   const { data: existing, error: existingError } = await supabase
     .from("personal_subscriptions")
-    .select("stripe_checkout_session_id, subscription_activated_at")
+    .select("stripe_checkout_session_id, subscription_activated_at, stripe_subscription_id, current_period_start, current_period_end")
     .eq("user_id", userId)
     .limit(1)
     .maybeSingle();
@@ -67,7 +68,11 @@ async function syncPersonalSubscription(subscription, checkoutSession = null) {
   if (existingError) throw existingError;
 
   const status = String(subscription?.status || "inactive").toLowerCase();
-  const active = status === "active" || status === "trialing";
+  const same = existing?.stripe_subscription_id === subscription.id;
+  const paidEnd = verifiedPeriodEnd(subscription);
+  if (existing?.stripe_subscription_id && !same && (!checkoutSession || !paidEnd)) return;
+  if (!same && !paidEnd) return;
+  const active = Boolean(paidEnd);
   const period = subscriptionPeriod(subscription);
   const now = new Date().toISOString();
   const priceId = subscription?.items?.data?.[0]?.price?.id || null;
@@ -82,8 +87,8 @@ async function syncPersonalSubscription(subscription, checkoutSession = null) {
     stripe_checkout_session_id:
       checkoutSession?.id || existing?.stripe_checkout_session_id || null,
     stripe_price_id: priceId,
-    current_period_start: stripeDate(period.start),
-    current_period_end: stripeDate(period.end),
+    current_period_start: paidEnd ? stripeDate(period.start) : existing.current_period_start,
+    current_period_end: paidEnd || existing.current_period_end,
     cancel_at_period_end: Boolean(subscription?.cancel_at_period_end),
     subscription_activated_at:
       existing?.subscription_activated_at || (active ? now : null),
@@ -102,7 +107,7 @@ async function subscriptionFromInvoice(invoice) {
     stripeId(invoice?.subscription) ||
     stripeId(invoice?.parent?.subscription_details?.subscription);
 
-  return subscriptionId ? stripe.subscriptions.retrieve(subscriptionId) : null;
+  return subscriptionId ? stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] }) : null;
 }
 
 export async function POST(request) {
@@ -142,7 +147,7 @@ export async function POST(request) {
         }
 
         await syncPersonalSubscription(
-          await stripe.subscriptions.retrieve(subscriptionId),
+          await stripe.subscriptions.retrieve(subscriptionId, { expand: ["latest_invoice"] }),
           session
         );
       }
@@ -151,7 +156,9 @@ export async function POST(request) {
       event.type === "customer.subscription.updated" ||
       event.type === "customer.subscription.deleted"
     ) {
-      await syncPersonalSubscription(event.data.object);
+      if (event.data.object.metadata?.root_product === "personal") {
+        await syncPersonalSubscription(await stripe.subscriptions.retrieve(event.data.object.id, { expand: ["latest_invoice"] }));
+      }
     } else if (
       event.type === "invoice.paid" ||
       event.type === "invoice.payment_failed"
