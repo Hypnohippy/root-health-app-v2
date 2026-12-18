@@ -14,7 +14,7 @@ function programme(identity, identityLoading = false) {
 function fixture(subscribed, carry = true, final = true) {
   const user = { id: "owner" };
   const tables = {
-    profiles: [{ name: "Alex Example", user_id: user.id, profile_key: "private" }],
+    profiles: [{ name: "Alex Example", orientation_completed:true, user_id: user.id, profile_key: "private" }],
     organisation_members: [
       { id:"a", user_id: user.id, organisation_id: "carry", role: "employee", profile_key: "legacy-a" },
       { id:"b", user_id: user.id, organisation_id: "final", role: "hr_admin", profile_key: "legacy-b" },
@@ -39,7 +39,7 @@ function fixture(subscribed, carry = true, final = true) {
   const storage = new Map([["root_profile_key_v1", "private"], ["root_active_organisation_v1", "foreign"]]);
   const localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) };
   const source = read("lib/rootIdentity.js").replace(/^import .*;/, "").replaceAll("export ", "");
-  const api = runInNewContext(source + "\n({getRootIdentity, setActiveOrganisation, setActiveExperience})", { supabase, localStorage });
+  const api = runInNewContext(source + "\n({getRootIdentity, getStoredRootIdentity, setActiveOrganisation, setActiveExperience})", { supabase, localStorage });
   return { ...api, storage, supabase };
 }
 
@@ -95,4 +95,88 @@ test("chooser labels privileges and Workplace navigation never copies membership
   for (const page of ["login", "choose-organisation", "org-insights", "executive-review", "hr-coach", "organisation-learning"]) {
     assert.doesNotMatch(read("app/" + page + "/page.js"), /"root_profile(?:_key)?_v1",\s*(?:JSON.stringify\(\{\s*profile_key:\s*)?member(?:ship)?\.profile_key/);
   }
+});
+
+test("Personal-first and Workplace-first keep both controls and recheck the selected organisation", async t => {
+  const React = (await import("react")).default;
+  const { create, act } = await import("react-test-renderer");
+  const swc = (await import("next/dist/build/swc/index.js")).default;
+  await swc.loadBindings();
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
+  const f = fixture(true, false, true);
+  const window = { location: { assign(url) { this.href = url; } } };
+  async function compile(path, imports) {
+    const { code } = await swc.transform(read(path), { jsc: {
+      parser:{syntax:"ecmascript", jsx:true}, transform:{react:{runtime:"classic"}}
+    },module:{type:"commonjs"} });
+    const out = {};
+    new Function("require","exports","React","window",code)(key => {
+      if (key === "react") return React;
+      assert.ok(imports[key], key);
+      return imports[key];
+    },out,React,window);
+    return out;
+  }
+  const context = await compile("context/RootContext.js",{"../lib/rootIdentity":f});
+  const Switcher = (await compile("components/ExperienceSwitcher.js",{"../context/RootContext":context})).default;
+  const LoginChoice = (await compile("app/choose-experience/page.js",{"../../lib/rootIdentity":f})).default;
+  const Label = await compile("components/WorkplaceLabel.js",{"../context/RootContext":context});
+  const Nav = (await compile("components/Nav.js",{
+    "../context/RootContext":context, "next/navigation":{usePathname:()=>window.location.href},
+    "../lib/rootNavigator":await import("../lib/rootNavigator.js"), "../lib/rootIdentity":f,
+    "../lib/supabase":{supabase:f.supabase}, "./WorkplaceLabel":Label,
+    "./ExperienceSwitcher":{__esModule:true,default:Switcher},
+  })).default;
+  async function mount() {
+    let root;
+    await act(async () => { root = create(React.createElement(context.RootProvider,null,React.createElement(Nav))); });
+    return root;
+  }
+  const select = root => root.root.findByType("select");
+  const change = (root,value) => act(async () => { await select(root).props.onChange({target:{value}}); });
+  await f.getRootIdentity();
+  f.setActiveOrganisation("final");
+  for (const start of ["personal","workplace"]) {
+    let login;
+    await act(async () => { login = create(React.createElement(LoginChoice)); });
+    const button = login.root.findAllByType("button").find(b => b.children.join("").toLowerCase().includes(start));
+    await act(async () => button.props.onClick());
+    assert.equal(window.location.href,start === "personal" ? "/" : "/org-insights");
+    await act(async () => login.unmount());
+    const root = await mount();
+    assert.equal(select(root).props.value,start);
+    assert.deepEqual(root.root.findAllByType("option").map(o=>o.props.value),["personal","workplace"]);
+    assert.equal(root.root.findAllByType("button")[0].children.join("").trim(),"Switch organisation");
+    const menu = root.root.findByProps({"aria-label":"Open navigation"});
+    await act(async()=>menu.props.onClick());
+    assert.equal(root.root.findAllByType("select").length,2);
+    await act(async()=>menu.props.onClick());
+    const next = start === "personal" ? "workplace" : "personal";
+    await change(root,next);
+    assert.equal(window.location.href,next === "workplace" ? "/org-insights" : "/");
+    assert.equal(f.getStoredRootIdentity().activeExperience,next);
+    assert.equal(f.getStoredRootIdentity().personal.profileKey,"private");
+    assert.equal(f.storage.get("root_active_organisation_v1"),"final");
+    await act(async () => root.unmount());
+  }
+  for (const org of ["carry","foreign"]) {
+    f.setActiveOrganisation(org);
+    const root = await mount();
+    window.location.href = "/";
+    await change(root,"workplace");
+    assert.equal(window.location.href,"/choose-organisation");
+    assert.equal(f.getStoredRootIdentity().workplace.activeOrganisation,null);
+    assert.equal(f.getStoredRootIdentity().activeExperience,"personal");
+    await act(async () => root.unmount());
+  }
+  f.setActiveOrganisation("final");
+  const root = await mount();
+  f.supabase.rpc = async () => ({data:{personal:true,members:[]}});
+  window.location.href = "/";
+  await change(root,"workplace");
+  assert.equal(window.location.href,"/");
+  assert.equal(root.root.findAllByType("select").length,0);
+  assert.equal(f.getStoredRootIdentity().personal.profileKey,"private");
+  await act(async () => root.unmount());
 });

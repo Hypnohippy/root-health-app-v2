@@ -34,9 +34,23 @@ export function RootProvider({ children }) {
 }
 
   async function switchExperience(experience) {
+    // A Workplace capability can outlive a particular selection. Recheck the
+    // signed-in account and selected organisation before changing experiences.
+    const current = await refreshIdentity();
+    if (!current || current.user.id !== identity?.user?.id) return;
+    if (experience === "workplace") {
+      if (!current.capabilities.canUseWorkplace) return;
+      const selected = current.workplace.activeOrganisation;
+      if (!selected?.covered ||
+          selected.organisation_id !== identity.organisationContext?.activeMembership?.organisation_id) {
+        window.location.assign("/choose-organisation");
+        return;
+      }
+    } else if (experience !== "personal" || !current.capabilities.canUsePersonal) {
+      return;
+    }
     setActiveExperience(experience);
-
-    await refreshIdentity();
+    window.location.assign(experience === "workplace" ? "/org-insights" : "/");
   }
 
   useEffect(() => {
