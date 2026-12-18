@@ -184,32 +184,6 @@ export default function LoginPage() {
     );
 
     localStorage.setItem(
-      "root_profile_key_v1",
-      membership.profile_key
-    );
-
-    localStorage.setItem(
-      "root_profile_v1",
-      JSON.stringify({
-        profile_key:
-          membership.profile_key,
-
-        email:
-          membership.email ||
-          data.user.email ||
-          "",
-
-        name:
-          membership.name ||
-          "",
-
-        department:
-          membership.department ||
-          "",
-      })
-    );
-
-    localStorage.setItem(
       "root_organisation_v1",
       JSON.stringify({
         organisation_id:

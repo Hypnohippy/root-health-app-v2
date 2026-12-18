@@ -734,11 +734,6 @@ localStorage.setItem(
   })
 );
 
-localStorage.setItem(
-  "root_profile_key_v1",
-  membership.profile_key
-);
-
 const orgId = membership.organisation_id;
 
     if (!orgId) {

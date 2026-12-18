@@ -1054,11 +1054,6 @@ if (secureSetupMode) {
     user_id: user.id,
   });
 
-  localStorage.setItem(
-  "root_profile_key_v1",
-  member.profile_key
-);
-
 localStorage.setItem(
   "root_active_organisation_v1",
   member.organisation_id
