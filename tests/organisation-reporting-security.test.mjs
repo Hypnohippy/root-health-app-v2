@@ -81,6 +81,7 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
   // Simulate the Next Data Cache beneath the real Supabase clients and route.
   const cache = new Map();
   const cacheable = [];
+  const covered = new Set(["north", "south"]);
   const grants = { owner: new Set(["north", "south"]), hr: new Set(["north"]) };
   t.mock.method(globalThis, "fetch", async (input, init) => {
     const request = new Request(input, init);
@@ -96,10 +97,14 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
     }
     let data = [];
     if (table === "user") data = { id: actor };
+    if (table === "root_workplace_access") {
+      const target = (await request.json()).org;
+      data = covered.has(target) && grants[actor]?.has(target) === true;
+    }
     if (table === "organisation_workforce_context") {
       data = { organisationId: (await request.json()).p_organisation_id };
     }
-    if (table === "organisations") data = [{ id: url.searchParams.get("id").slice(3), name: "Fictional" }];
+    if (table === "organisations") data = [{ id: url.searchParams.get("id").slice(3), name: "Fictional", demonstration_access: url.searchParams.get("id") === "eq.north" }];
     if (table === "organisation_members") {
       if (actor === settings.SUPABASE_SERVICE_ROLE_KEY) {
         data = rows[org].map(({ profile_key }) => ({ profile_key, organisation_id: org, user_id: profile_key + "-user", activated_at: "2025-12-01", role: "employee" }));
@@ -120,6 +125,7 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.snapshot.organisation.id, org);
+    assert.equal(body.snapshot.organisation.demonstration_access, org === "north");
     assert.equal(body.snapshot.baselineCompleted, count);
     assert.equal(body.assessmentCount, count < 5 ? null : count);
     assert.equal(body.assessments.length, count < 5 ? 0 : 1);
@@ -135,6 +141,10 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
   await report("owner", "north", 6);
   await report("hr", "north", 6);
   await report("hr", "south", "denied");
+  covered.delete("north");
+  await report("owner", "north", "denied");
+  await report("owner", "south", 0);
+  covered.add("north");
   grants.hr.clear();
   await report("hr", "north", "denied");
   assert.deepEqual(cacheable, []);

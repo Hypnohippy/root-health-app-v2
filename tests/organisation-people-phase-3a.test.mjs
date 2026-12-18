@@ -15,7 +15,7 @@ function authClient({ userId = "user-1", memberships = [] } = {}) {
     select() { return this; }, eq(field, value) { this.filters = { ...(this.filters || {}), [field]: value }; return this; },
     limit() { return Promise.resolve({ data: memberships.filter((membership) => Object.entries(this.filters || {}).every(([field, value]) => membership[field] === value)), error: null }); },
   };
-  return { auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) }, from: () => chain };
+  return { rpc: async () => ({ data: true }), auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) }, from: () => chain };
 }
 
 test("organisation_people migration preserves lifecycle and import provenance", async () => {

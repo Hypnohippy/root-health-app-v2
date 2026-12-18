@@ -14,7 +14,7 @@ function request(token = "") {
   };
 }
 
-function authClient({ user = { id: "user-1" }, userError = null, memberships = [], queryError = null } = {}) {
+function authClient({ covered = true, user = { id: "user-1" }, userError = null, memberships = [], queryError = null } = {}) {
   const filters = [];
   const builder = {
     select() { return this; },
@@ -32,6 +32,7 @@ function authClient({ user = { id: "user-1" }, userError = null, memberships = [
     },
   };
   return {
+    rpc: async (name, args) => ({ data: name === "root_workplace_access" && memberships.some(row => row.organisation_id === args.org) && covered }),
     auth: { getUser: async () => ({ data: { user }, error: userError }) },
     from: () => builder,
   };
@@ -63,6 +64,10 @@ test("HR Coach rejects absent, employee, and unit-admin memberships", async () =
   await rejectsStatus(access({ memberships: [] }), 403);
   await rejectsStatus(access({ memberships: [{ user_id: "user-1", organisation_id: "org-a", role: "employee" }] }), 403);
   await rejectsStatus(access({ memberships: [{ user_id: "user-1", organisation_id: "org-a", role: "unit_admin" }] }), 403);
+});
+
+test("expired organisation denies even an authenticated HR member", async () => {
+  await rejectsStatus(access({ covered: false, memberships: [{ user_id:"user-1", organisation_id:"org-a", role:"hr_admin" }] }), 403);
 });
 
 test("matching HR and organisation administrators are allowed", async () => {
@@ -179,8 +184,9 @@ test("Voice authorisation occurs before requesting an OpenAI client secret", asy
   assert.ok(openAIIndex > accessIndex);
 });
 
-test("ordinary organisation membership still grants Personal access but not HR Coach", async () => {
+test("covered ordinary organisation membership grants Personal access but not HR Coach", async () => {
   const identity = await readFile(new URL("../lib/rootIdentity.js", import.meta.url), "utf8");
   assert.match(identity, /const canUsePersonal\s*=\s*Boolean\(activePersonalSubscription\) \|\|\s*hasOrganisationAccess/);
-  assert.match(identity, /membership\.role ===\s*"hr_admin" \|\|\s*membership\.role ===\s*"organisation_admin"/);
+  assert.ok(identity.includes('organisationMemberships.filter(member => member.covered &&'));
+  assert.ok(identity.includes('["hr_admin", "organisation_admin"].includes(member.role)'));
 });

@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import { useRoot } from "../context/RootContext";
-import { guidedStep } from "../lib/rootNavigator";
+import { usePathname } from "next/navigation";
+import { guidedStep, isWorkplacePage } from "../lib/rootNavigator";
 import { clearRootIdentity } from "../lib/rootIdentity";
 import { supabase } from "../lib/supabase";
+import WorkplaceLabel from "./WorkplaceLabel";
 import ExperienceSwitcher from "./ExperienceSwitcher"; 
 
 export default function Nav() {
@@ -15,7 +17,9 @@ export default function Nav() {
   const activeWorkplaceMembership =
     identity?.workplace?.activeOrganisation || null;
 
-  const step = activeExperience === "personal" && guidedStep(identity);
+  const pathname = usePathname();
+  const workplace = activeWorkplaceMembership && (activeExperience === "workplace" || isWorkplacePage(pathname));
+  const step = !workplace && guidedStep(identity);
   const [signOutError, setSignOutError] = useState(false);
   async function leave() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
@@ -83,7 +87,7 @@ export default function Nav() {
   ];
 
   const links =
-    activeExperience === "workplace"
+    workplace
       ? workplaceLinks
       : personalLinks;
 
@@ -92,7 +96,8 @@ export default function Nav() {
       {signOutError && <p role="alert">Root couldn’t sign you out. Please try again.</p>}
       <nav style={styles.nav}>
         <a href="/" style={styles.logo}>
-          Root
+          {workplace
+            ? <WorkplaceLabel /> : "Root"}
         </a>
 
         <div style={styles.desktopLinks}>

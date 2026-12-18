@@ -14,9 +14,7 @@ export default function ExperienceSwitcher() {
 
   const [changing, setChanging] = useState(false);
 
-  if (!canUseWorkplace) {
-    return null;
-  }
+  const selected = identity?.workplace?.activeOrganisation;
 
   const organisationMemberships =
     Array.isArray(identity?.organisations)
@@ -46,7 +44,9 @@ export default function ExperienceSwitcher() {
 
   return (
     <div style={styles.wrapper}>
-      <select
+      {identity?.organisationContext?.activeMembership?.billing && !selected &&
+        <a href="/organisations/billing">Workplace billing</a>}
+      {canUseWorkplace && selected && <select
         value={activeExperience}
         onChange={handleChange}
         disabled={changing}
@@ -61,7 +61,7 @@ export default function ExperienceSwitcher() {
         <option value="workplace">
           🏢 Workplace
         </option>
-      </select>
+      </select>}
 
       {canSwitchOrganisation ? (
         <button

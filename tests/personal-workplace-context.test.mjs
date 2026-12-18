@@ -58,7 +58,7 @@ test("Mind uses the authenticated Personal key and pages older records without a
 // Execute the page loader with in-memory Auth, navigation and query fixtures.
 const source = readFileSync(new URL("../app/organisation-learning/page.js", import.meta.url), "utf8");
 const loader = source.slice(source.indexOf("async function loadPage()"), source.indexOf("const reflection = useMemo"));
-async function openLearning({ selected = "b", setup = false, recipient = "admin@example.test", roles = ["a", "b"] } = {}) {
+async function openLearning({ covered = true, selected = "b", setup = false, recipient = "admin@example.test", roles = ["a", "b"] } = {}) {
   const user = { id: "admin", email: "admin@example.test", user_metadata: {
     root_workplace_approved: true, organisation_name: "Old application", root_workplace_application_id: "old",
   } };
@@ -77,6 +77,7 @@ async function openLearning({ selected = "b", setup = false, recipient = "admin@
       organisation_learning_reviews: ids.map(organisation_id => ({ organisation_id, watch_items: ["priority-" + organisation_id] })),
     }, user),
   };
+  context.supabase.rpc = async (name, { org }) => ({ data: covered && name === "root_workplace_access" && roles.includes(org) });
   for (const [name] of loader.matchAll(/\bset[A-Z]\w*/g)) context[name] = value => { state[name] = value; };
   await runInNewContext(loader + "\nloadPage()", context);
   return { ...state, redirect: context.window.location.href };
@@ -91,6 +92,11 @@ test("selected HR membership wins over old approval and scopes existing reviews"
     assert.equal(state.setReviewHistory.length, 1);
     assert.deepEqual(state.setSelectedWatchItems, ["priority-" + selected]);
   }
+});
+test("expired workplace cannot open historic reviews even with an HR role", async () => {
+  const state = await openLearning({ covered:false });
+  assert.ok(state.setErrorMessage);
+  assert.equal(state.setReviewHistory,undefined);
 });
 test("foreign selection cannot open another company's reviews", async () => {
   const state = await openLearning({ selected: "foreign" });

@@ -463,6 +463,12 @@ if (applicationId) {
       );
     }
 
+    const selectedId = String(requestBody?.organisationId || "").trim();
+    if (!selectedId) return NextResponse.json({ error: "Select a workplace first." }, { status: 403 });
+    const billing = await supabase.rpc("root_billing_access", { org: selectedId });
+    if (billing.error || billing.data !== true) {
+      return NextResponse.json({ error: "Workplace billing requires owner access." }, { status: 403 });
+    }
     const {
       data: membership,
       error: membershipError,
@@ -485,6 +491,9 @@ if (applicationId) {
           "user_id",
           user.id
         )
+        .eq("organisation_id", selectedId)
+        .eq("role", "organisation_admin")
+        .not("activated_at", "is", null)
         .maybeSingle();
 
     if (
@@ -530,7 +539,8 @@ if (applicationId) {
             name,
             workforce_size,
             subscription_status,
-            subscription_active
+            demonstration_access,
+            paid_through
           `
         )
         .eq(
@@ -554,6 +564,12 @@ if (applicationId) {
       );
     }
 
+    if (organisation.demonstration_access === true) {
+      return NextResponse.json({ error: "Demonstration access does not require renewal." }, { status: 409 });
+    }
+    if (Date.parse(organisation.paid_through) > Date.now()) {
+      return NextResponse.json({ error: "This workplace is already covered." }, { status: 409 });
+    }
     const pricing =
       buildRootWorkplacePrice(
         organisation.workforce_size

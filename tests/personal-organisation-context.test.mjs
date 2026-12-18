@@ -11,18 +11,19 @@ function programme(identity, identityLoading = false) {
   return runInNewContext(selection + "\n({personalSubscriptionActive, employeeMembership})", { identity, identityLoading });
 }
 
-function fixture(subscribed) {
+function fixture(subscribed, carry = true, final = true) {
   const user = { id: "owner" };
   const tables = {
-    profiles: [{ user_id: user.id, profile_key: "private" }],
+    profiles: [{ name: "Alex Example", user_id: user.id, profile_key: "private" }],
     organisation_members: [
-      { user_id: user.id, organisation_id: "carry", role: "employee", profile_key: "legacy-a" },
-      { user_id: user.id, organisation_id: "final", role: "hr_admin", profile_key: "legacy-b" },
+      { id:"a", user_id: user.id, organisation_id: "carry", role: "employee", profile_key: "legacy-a" },
+      { id:"b", user_id: user.id, organisation_id: "final", role: "hr_admin", profile_key: "legacy-b" },
       { user_id: "other", organisation_id: "foreign", role: "hr_admin" },
     ],
     personal_subscriptions: subscribed ? [{ user_id: user.id, subscription_status: "active", subscription_active: true }] : [],
   };
   const supabase = {
+    rpc: async () => ({ data:{ personal:subscribed, members:[{id:"a",covered:carry,name:"A"},{id:"b",covered:final,name:"B"}] } }),
     auth: { getSession: () => ({ data: { session: { user } } }), getUser: () => ({ data: { user } }) },
     from(table) {
       return {
@@ -41,6 +42,20 @@ function fixture(subscribed) {
   const api = runInNewContext(source + "\n({getRootIdentity, setActiveOrganisation, setActiveExperience})", { supabase, localStorage });
   return { ...api, storage, supabase };
 }
+
+test("expiry removes only that workplace, independent Personal and other coverage survive", async () => {
+  for (const [direct, other] of [[false,false],[true,false],[false,true]]) {
+    const f = fixture(direct,false,other);
+    await f.getRootIdentity();
+    f.setActiveOrganisation("carry");
+    const identity = await f.getRootIdentity();
+    assert.equal(identity.capabilities.canUsePersonal,direct || other);
+    assert.equal(identity.personal.firstName,"Alex");
+    assert.equal(identity.workplace.activeOrganisation,null);
+    f.setActiveOrganisation("final");
+    assert.equal(Boolean((await f.getRootIdentity()).workplace.activeOrganisation),other);
+  }
+});
 
 test("Personal subscription and owner stay constant through employee, HR and Personal switching", async () => {
   const f = fixture(true);

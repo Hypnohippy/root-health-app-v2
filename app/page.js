@@ -253,7 +253,7 @@ checkUser();
   const personalSubscriptionActive = !identityLoading && identity?.personal?.accessSource === "subscription";
   const selectedMembership = identityLoading ? null : identity?.organisationContext?.activeMembership;
   const employeeMembership =
-    !personalSubscriptionActive && selectedMembership?.role === "employee"
+    !personalSubscriptionActive && selectedMembership?.covered && selectedMembership.role === "employee"
       ? selectedMembership
       : null;
 
@@ -284,6 +284,8 @@ checkUser();
           subscription_status,
           subscription_plan,
           subscription_active,
+          demonstration_access,
+          paid_through,
           renewal_date
         `
       )
@@ -577,7 +579,7 @@ checkUser();
             </div>
           </div>
 
-          <p style={styles.welcome}>{adaptiveGreeting}</p>
+          <p style={styles.welcome}>{adaptiveGreeting}{identity?.personal?.firstName ? `, ${identity.personal.firstName}` : ""}</p>
 
 {personalSubscriptionActive && (
   <section style={styles.employeeProgrammeCard}>
