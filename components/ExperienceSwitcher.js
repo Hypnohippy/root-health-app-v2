@@ -30,11 +30,11 @@ export default function ExperienceSwitcher() {
 
     setChanging(true);
 
-    await switchExperience(
-      experience
-    );
-
-    setChanging(false);
+    try {
+      await switchExperience(experience);
+    } finally {
+      setChanging(false);
+    }
   }
 
   function handleOrganisationSwitch() {
@@ -46,7 +46,8 @@ export default function ExperienceSwitcher() {
     <div style={styles.wrapper}>
       {identity?.organisationContext?.activeMembership?.billing && !selected &&
         <a href="/organisations/billing">Workplace billing</a>}
-      {canUseWorkplace && selected && <select
+      {canUseWorkplace && <select
+        aria-label="Switch experience"
         value={activeExperience}
         onChange={handleChange}
         disabled={changing}
