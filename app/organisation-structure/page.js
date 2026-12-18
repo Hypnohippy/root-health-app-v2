@@ -81,7 +81,29 @@ export default function OrganisationStructurePage() {
   const [organisation, setOrganisation] = useState(null);
   const [membership, setMembership] = useState(null);
   const [units, setUnits] = useState([]);
-  const [members, setMembers] = useState([]);
+  const [accessRows, setAccessRows] = useState([]);
+  const members = accessRows.filter(row => !row.revoked_at);
+  const [accessChange, setAccessChange] = useState(null);
+  const [savingAccess, setSavingAccess] = useState(false);
+  const [accessNotice, setAccessNotice] = useState("");
+
+  async function confirmAccess() {
+    if (!accessChange || savingAccess) return;
+    setSavingAccess(true);
+    const { row, action } = accessChange;
+    try {
+      const { error } = await supabase.rpc("manage_organisation_membership", {
+        p_org: organisation.id, p_member: row.id, p_action: action, p_revoked_at: row.revoked_at,
+      });
+      setAccessNotice(error ? "Change not confirmed. Review current access before trying again." : "Access updated.");
+      setAccessChange(null);
+      await loadPage(false);
+    } catch {
+      setAccessNotice("Could not confirm the change. Refresh before trying again.");
+    } finally {
+      setSavingAccess(false);
+    }
+  }
   const [people, setPeople] = useState([]);
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [showUnitModal, setShowUnitModal] = useState(false);
@@ -145,7 +167,7 @@ export default function OrganisationStructurePage() {
         .order("name", { ascending: true }),
       supabase
         .from("organisation_members")
-        .select("id, organisation_id, organisation_unit_id, user_id, profile_key, email, name, department, role, activated_at, created_at")
+        .select("id, organisation_id, organisation_unit_id, user_id, profile_key, email, name, department, role, activated_at, revoked_at, created_at")
         .eq("organisation_id", organisationId)
         .order("created_at", { ascending: true }),
       supabase
@@ -164,7 +186,7 @@ export default function OrganisationStructurePage() {
 
     setOrganisation(organisationResult.data);
     setUnits(Array.isArray(unitResult.data) ? unitResult.data : []);
-    setMembers(Array.isArray(memberResult.data) ? memberResult.data : []);
+    setAccessRows(Array.isArray(memberResult.data) ? memberResult.data : []);
     setPeople(Array.isArray(peopleResult.data) ? peopleResult.data : []);
     if (activeMembership.role === "organisation_admin") {
       const cutoff = new Date().toISOString();
@@ -484,6 +506,32 @@ export default function OrganisationStructurePage() {
               onClose={() => setShowWorkforceImport(false)}
             />
           ) : null}
+
+          {membership?.role === "organisation_admin" && (
+            <details className="inviteCard">
+              <summary style={{ cursor: "pointer", fontWeight: 700 }}>Manage organisation access</summary>
+              <p>Ending membership removes this company's access and funding. Personal records are retained.</p>
+              <p role="status">{accessNotice}</p>
+              {accessRows.filter(row => row.user_id && row.activated_at && row.role !== "organisation_admin" && row.user_id !== membership.user_id).map(row => (
+                <div className="workforceQuickActions" key={row.id}>
+                  <strong>{row.name || row.email} · {row.revoked_at ? "Left" : memberRoleLabel(row.role)}</strong>
+                  {row.name && <span>{row.email}</span>}
+                  {accessChange?.row.id === row.id ? <>
+                    <span>{accessChange.action === "reactivate" ? "Restore employee access only?" :
+                      accessChange.action === "remove_hr" ? "Remove HR access and keep employment?" : "End membership now?"}</span>
+                    <button type="button" className="pillButton" disabled={savingAccess} onClick={confirmAccess}>Confirm</button>
+                    <button type="button" className="pillButton" disabled={savingAccess} onClick={() => setAccessChange(null)}>Cancel</button>
+                  </> : <>
+                    {!row.revoked_at && row.role === "hr_admin" &&
+                      <button type="button" disabled={savingAccess} className="pillButton" onClick={() => setAccessChange({row, action:"remove_hr"})}>Remove HR access</button>}
+                    <button type="button" disabled={savingAccess} className="pillButton" onClick={() => setAccessChange({row, action:row.revoked_at ? "reactivate" : "end_membership"})}>
+                      {row.revoked_at ? "Reactivate employee" : "End membership"}
+                    </button>
+                  </>}
+                </div>
+              ))}
+            </details>
+          )}
 
           {showPeoplePanel ? (
             <section className="inviteCard workforcePanel" aria-labelledby="workforce-invite-title">

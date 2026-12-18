@@ -40,7 +40,7 @@ function fixture(subscribed, carry = true, final = true) {
   const localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem: k => storage.delete(k) };
   const source = read("lib/rootIdentity.js").replace(/^import .*;/, "").replaceAll("export ", "");
   const api = runInNewContext(source + "\n({getRootIdentity, getStoredRootIdentity, setActiveOrganisation, setActiveExperience})", { supabase, localStorage });
-  return { ...api, storage, supabase };
+  return { ...api, storage, supabase, tables };
 }
 
 test("expiry removes only that workplace, independent Personal and other coverage survive", async () => {
@@ -105,17 +105,22 @@ test("Personal-first and Workplace-first keep both controls and recheck the sele
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   t.after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
   const f = fixture(true, false, true);
-  const window = { location: { assign(url) { this.href = url; } } };
+  const listeners = new Map();
+  const window = { location: { assign(url) { this.href = url; }, replace(url) { this.href = url; } },
+    addEventListener(key, fn) { listeners.set(key,fn); },
+    removeEventListener(key) { listeners.delete(key); },
+    setInterval() {}, clearInterval() {},
+  };
   async function compile(path, imports) {
     const { code } = await swc.transform(read(path), { jsc: {
       parser:{syntax:"ecmascript", jsx:true}, transform:{react:{runtime:"classic"}}
     },module:{type:"commonjs"} });
     const out = {};
-    new Function("require","exports","React","window",code)(key => {
+    new Function("require","exports","React","window","document",code)(key => {
       if (key === "react") return React;
       assert.ok(imports[key], key);
       return imports[key];
-    },out,React,window);
+    },out,React,window,window);
     return out;
   }
   const context = await compile("context/RootContext.js",{"../lib/rootIdentity":f});
@@ -147,7 +152,7 @@ test("Personal-first and Workplace-first keep both controls and recheck the sele
     const root = await mount();
     assert.equal(select(root).props.value,start);
     assert.deepEqual(root.root.findAllByType("option").map(o=>o.props.value),["personal","workplace"]);
-    assert.equal(root.root.findAllByType("button")[0].children.join("").trim(),"Switch organisation");
+    assert.equal(root.root.findAllByType("button").some(b => b.children.join("").trim() === "Switch organisation"),false);
     const menu = root.root.findByProps({"aria-label":"Open navigation"});
     await act(async()=>menu.props.onClick());
     assert.equal(root.root.findAllByType("select").length,2);
@@ -171,7 +176,29 @@ test("Personal-first and Workplace-first keep both controls and recheck the sele
     await act(async () => root.unmount());
   }
   f.setActiveOrganisation("final");
+  f.tables.organisation_members.slice(0,2).forEach(m => { m.role = "organisation_admin"; });
+  let live = 2;
+  f.supabase.rpc = async () => ({ data:{personal:true,members:["a","b"].map((id,i)=>({
+    id, name:id, covered:i<live, billing:true,
+  }))} });
+  f.setActiveExperience("personal");
   const root = await mount();
+  const switchCount = () => root.root.findAllByType("button").filter(b => b.children.join("").trim()==="Switch organisation").length;
+  const billingCount = () => root.root.findAllByType("a").filter(a => a.props.href?.startsWith("/organisations/billing?")).length;
+  assert.equal(switchCount(),1);
+  assert.equal(billingCount(),0);
+  live = 1;
+  await act(async()=>listeners.get("focus")());
+  assert.equal(switchCount(),0);
+  assert.equal(billingCount(),1);
+  assert.ok(select(root));
+  live = 0;
+  await act(async()=>listeners.get("pageshow")());
+  assert.equal(billingCount(),2);
+  assert.equal(root.root.findAllByType("select").length,0);
+  live = 2;
+  await act(async()=>listeners.get("visibilitychange")());
+  assert.equal(switchCount(),1);
   f.supabase.rpc = async () => ({data:{personal:true,members:[]}});
   window.location.href = "/";
   await change(root,"workplace");

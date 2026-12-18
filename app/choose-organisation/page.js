@@ -54,7 +54,7 @@ export default function ChooseOrganisationPage() {
     }
 
     const verified = await getRootIdentity();
-    const safeMemberships = verified?.organisations || [];
+    const safeMemberships = verified?.workplace?.memberships || [];
 
     if (
       safeMemberships.length === 0

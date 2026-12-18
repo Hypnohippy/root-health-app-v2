@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useRoot } from "../context/RootContext";
-import { getRootDestination } from "../lib/rootNavigator";
+import { getRootDestination, isWorkplacePage } from "../lib/rootNavigator";
 
 export default function AuthGate({ children }) {
   const pathname = usePathname();
@@ -48,7 +48,9 @@ export default function AuthGate({ children }) {
     );
   }
 
-  return children;
+  const selected = identity?.workplace?.activeOrganisation;
+  const scope = isWorkplacePage(pathname) ? [identity?.user?.id, selected?.id, selected?.role].join(":") : "personal";
+  return <Fragment key={scope}>{children}</Fragment>;
 }
 
 const styles = {
