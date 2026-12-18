@@ -122,7 +122,7 @@ test("live route handlers use one employee cohort for executive, Insights and in
         assert.ok(columns === "*" || columns.split(",").includes(c));
     }
     const tables = {
-      user: { id: "hr" }, organisations: [x.organisation],
+      root_workplace_access: true, user: { id: "hr" }, organisations: [x.organisation],
       organisation_workforce_context: { organisationId: "north" },
       organisation_members: service ? x.members : [{ user_id: "hr", role: "hr_admin", organisation_id: "north" }],
       wellbeing_assessments: x.assessments,

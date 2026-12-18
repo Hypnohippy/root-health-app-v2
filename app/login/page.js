@@ -73,42 +73,13 @@ export default function LoginPage() {
       return;
     }
 
-    const {
-      data: memberships,
-      error: membershipError,
-    } =
-      await supabase
-        .from("organisation_members")
-        .select(
-          `
-            id,
-            organisation_id,
-            organisation_unit_id,
-            profile_key,
-            email,
-            name,
-            department,
-            role
-          `
-        )
-        .eq(
-          "user_id",
-          data.user.id
-        );
-
-    if (membershipError) {
-      setMessage(
-        "You are signed in, but Root could not verify your organisation access."
-      );
-
+    const verified = await getRootIdentity();
+    if (!verified || verified.user.id !== data.user.id) {
+      setMessage("Root could not verify your organisation access.");
       setLoading(false);
       return;
     }
-
-    const safeMemberships =
-      Array.isArray(memberships)
-        ? memberships
-        : [];
+    const safeMemberships = verified?.workplace?.memberships || [];
 
     /*
      * NO ORGANISATION MEMBERSHIP

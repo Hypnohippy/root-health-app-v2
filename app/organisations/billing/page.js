@@ -17,7 +17,10 @@ import {
 
 export default function OrganisationBillingPage() {
   const { identity, loading: checkingIdentity } = useRoot();
-  const selectedId = identity?.organisationContext?.activeMembership?.organisation_id;
+  const owners = identity?.workplace?.billingMemberships || [];
+  const requested = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("organisation_id");
+  const selectedId = requested || (identity?.organisationContext?.activeMembership?.billing
+    ? identity.organisationContext.activeMembership.organisation_id : owners[0]?.organisation_id);
   const [loading, setLoading] =
     useState(true);
 
@@ -34,7 +37,7 @@ export default function OrganisationBillingPage() {
 
   useEffect(() => {
     if (checkingIdentity) return;
-    if (!selectedId || !identity?.organisationContext?.activeMembership?.billing) {
+    if (!selectedId || !owners.some(m => m.organisation_id === selectedId)) {
       setLoading(false);
       setError("Select a workplace where you have owner billing access.");
       return;

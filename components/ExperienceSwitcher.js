@@ -14,15 +14,8 @@ export default function ExperienceSwitcher() {
 
   const [changing, setChanging] = useState(false);
 
-  const selected = identity?.workplace?.activeOrganisation;
-
-  const organisationMemberships =
-    Array.isArray(identity?.organisations)
-      ? identity.organisations
-      : [];
-
-  const canSwitchOrganisation =
-    organisationMemberships.length > 1;
+  const canSwitchOrganisation = identity?.workplace?.memberships?.length > 1;
+  const expiredOwners = identity?.workplace?.billingMemberships?.filter(m => !m.covered) || [];
 
   async function handleChange(e) {
     const experience =
@@ -44,8 +37,11 @@ export default function ExperienceSwitcher() {
 
   return (
     <div style={styles.wrapper}>
-      {identity?.organisationContext?.activeMembership?.billing && !selected &&
-        <a href="/organisations/billing">Workplace billing</a>}
+      {expiredOwners.map(m => (
+        <a key={m.id} href={"/organisations/billing?organisation_id=" + encodeURIComponent(m.organisation_id)}>
+          Billing · {m.organisationName}
+        </a>
+      ))}
       {canUseWorkplace && <select
         aria-label="Switch experience"
         value={activeExperience}
