@@ -1,5 +1,9 @@
 "use client";
 
+import usePersonalFeedback from "../../components/usePersonalFeedback";
+
+import usePersonalJourney from "../../components/usePersonalJourney";
+
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import Nav from "../../components/Nav";
@@ -190,6 +194,8 @@ function getPromptStructure(type) {
 }
 
 export default function JournalPage() {
+  const feedback = usePersonalFeedback();
+  const guide = usePersonalJourney("journal");
   const [activePrompt, setActivePrompt] = useState("free");
   const [step, setStep] = useState(0);
   const [responses, setResponses] = useState({});
@@ -200,7 +206,7 @@ export default function JournalPage() {
   const [openEntry, setOpenEntry] = useState(null);
   const [selectedCheckIn, setSelectedCheckIn] = useState(null);
   const [journey, setJourney] = useState(null);
-  const [showJourneyInsights, setShowJourneyInsights] = useState(false);
+  const showJourneyInsights = guide.done;
   const [recordingStep, setRecordingStep] = useState(null);
   const [transcribingStep, setTranscribingStep] = useState(null);
   const [dictationError, setDictationError] = useState("");
@@ -230,7 +236,8 @@ export default function JournalPage() {
     }
   });
 
-  const stored = localStorage.getItem("root_journey_v1");
+  if (guide.active) { setJourney({ currentStage: "journal" }); return; }
+  const stored = localStorage.getItem("root_journey_v1:" + guide.identity.user.id);
 
   if (!stored) return;
 
@@ -261,14 +268,17 @@ export default function JournalPage() {
   };
 
   const saveQuickCheckIn = async (checkIn) => {
+    if (guide.blocked) return;
     setSelectedCheckIn(checkIn);
 
     const pattern = detectPattern(checkIn.label);
 
+feedback.clear();
+setSaved(false);
 const profileKey = personalContext?.profileKey;
 
 if (!profileKey) {
-  alert("Root could not find your profile. Please return to your profile and try again.");
+  feedback.error("Root couldn’t verify your Personal profile. Check your sign-in and try again.");
   return;
 }
 
@@ -285,10 +295,11 @@ const { error } = await supabase.from("journal_entries").insert([
     ]);
 
     if (error) {
-      alert(error.message);
+      feedback.error("Root couldn’t save your Journal entry. Please try again.");
       return;
     }
 
+    await guide.advance();
     setPatternResult(pattern);
    await loadEntries(profileKey);
   };
@@ -379,14 +390,17 @@ const stopVoiceInput = async () => {
   };
 
   const saveJournal = async () => {
+    if (guide.blocked) return;
     const content = buildEntry();
     if (!content.trim()) return;
 
     const pattern = detectPattern(content);
+feedback.clear();
+setSaved(false);
 const profileKey = personalContext?.profileKey;
 
 if (!profileKey) {
-  alert("Root could not find your profile. Please return to your profile and try again.");
+  feedback.error("Root couldn’t verify your Personal profile. Check your sign-in and try again.");
   return;
 }
 
@@ -407,26 +421,12 @@ const { error } = await supabase.from("journal_entries").insert([
     setSaving(false);
 
     if (error) {
-      alert(error.message);
+      feedback.error("Root couldn’t save your Journal entry. Please try again.");
       return;
     }
 
     setSaved(true);
-    if (journey && journey.currentStage === "journal") {
-  const updatedJourney = {
-    ...journey,
-    completedJournal: true,
-    currentStage: "insights",
-  };
-
-  localStorage.setItem(
-    "root_journey_v1",
-    JSON.stringify(updatedJourney)
-  );
-
-  setJourney(updatedJourney);
-  setShowJourneyInsights(true);
-}
+    await guide.advance();
     setPatternResult(pattern);
     setResponses({});
     setStep(0);
@@ -438,6 +438,8 @@ const { error } = await supabase.from("journal_entries").insert([
   <Nav />
 
   <main style={styles.page}>
+        {feedback.notice}
+    {!guide.done && guide.panel}
     <section style={styles.shell}>
           <div style={styles.glow} />
 
@@ -628,7 +630,7 @@ const { error } = await supabase.from("journal_entries").insert([
                   {showJourneyInsights && (
   <div style={styles.nextJourneyPanel}>
     <p style={styles.journeyLabel}>
-      Root is beginning to notice patterns
+      Your Root journey
     </p>
 
     <h2 style={styles.nextJourneyTitle}>
@@ -636,11 +638,7 @@ const { error } = await supabase.from("journal_entries").insert([
     </h2>
 
     <p style={styles.nextJourneyText}>
-      Root is beginning to connect:
-      body tension,
-      emotional load,
-      nervous system stress,
-      and recovery patterns across your journey.
+      Explore how Root brings together the observations you choose to save.
     </p>
 
     <a

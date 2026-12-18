@@ -1,5 +1,7 @@
 "use client";
 
+import usePersonalFeedback from "../../components/usePersonalFeedback";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import Nav from "../../components/Nav";
@@ -145,6 +147,8 @@ function PlaybookContent({ content }) {
 }
 
 export default function PlaybookPage() {
+  const feedback = usePersonalFeedback();
+  const offline = () => Response.json({ ok: false }, { status: 503 });
   const { identity } = useRoot();
   const profileKey = identity?.personal?.profileKey;
   const [entries, setEntries] = useState([]);
@@ -229,6 +233,8 @@ const [versionHistoryByEntry, setVersionHistoryByEntry] = useState({});
   setReviewStatus("");
   setReviewing(true);
 
+  feedback.clear();
+
   const res = await fetch("/api/playbook-review", {
     method: "POST",
     headers: {
@@ -242,16 +248,16 @@ const [versionHistoryByEntry, setVersionHistoryByEntry] = useState({});
     currentContent: entryForReview.content,
       instruction: instructionText,
     }),
-  });
+  }).catch(offline);
 
-  const json = await res.json();
+  const json = await res.json().catch(() => ({}));
 
-  if (json.ok) {
+  if (res.ok && json.ok) {
   setReviewPreview(json.updatedContent);
   setReviewStatus("updated");
 } else {
   setReviewStatus("");
-  alert(json.error || "Root could not review this entry.");
+  feedback.error("Root could not review this entry.");
 }
 
   setReviewing(false);
@@ -362,9 +368,7 @@ const stopReviewVoiceInput = async (
 };
   const saveEntry = async () => {
   if (!profileKey) {
-    alert(
-      "Root could not find your profile. Please refresh the page and try again."
-    );
+    feedback.error("Root couldn’t verify your Personal profile. Please check your sign-in and try again.");
     return;
   }
     const cleanTitle = title.trim();
@@ -375,12 +379,13 @@ const stopReviewVoiceInput = async (
     setSaving(true);
 
     const { data: sessionData } = await supabase.auth.getSession();
+    feedback.clear();
     const response = await fetch("/api/personal-playbook", {
       method: "POST",
       headers: { Authorization: `Bearer ${sessionData?.session?.access_token || ""}`, "Content-Type": "application/json" },
       body: JSON.stringify({ profileKey, title: cleanTitle, category, content: cleanContent }),
-    });
-    const result = await response.json();
+    }).catch(offline);
+    const result = await response.json().catch(() => ({}));
 
     if (response.ok && result.ok) {
       setTitle("");
@@ -390,7 +395,7 @@ const stopReviewVoiceInput = async (
       await loadEntries();
     } else {
       console.error("PLAYBOOK SAVE ERROR:", result.error);
-      alert(result.error || "Something went wrong saving this playbook entry.");
+      feedback.error("Something went wrong saving this playbook entry.");
     }
 
     setSaving(false);
@@ -405,13 +410,14 @@ const stopReviewVoiceInput = async (
 
     if (!confirmed) return;
 
+    feedback.clear();
     setDeletingId(entry.id);
 
     const { error } = await supabase
       .from("playbook_entries")
       .delete()
       .eq("id", entry.id)
-      .eq("profile_key", profileKey);
+      .eq("profile_key", profileKey).select("id").single();
 
     if (!error) {
       setEntries((current) => current.filter((item) => item.id !== entry.id));
@@ -421,7 +427,7 @@ const stopReviewVoiceInput = async (
       }
     } else {
       console.error("PLAYBOOK DELETE ERROR:", error);
-      alert(error.message || "Something went wrong deleting this playbook entry.");
+      feedback.error("Something went wrong deleting this playbook entry.");
     }
 
     setDeletingId(null);
@@ -451,6 +457,7 @@ const stopReviewVoiceInput = async (
     if (!entryId || !profileKey) return [];
 
     const { data: sessionData } = await supabase.auth.getSession();
+    feedback.clear();
     const response = await fetch(
       `/api/playbook-versions?entryId=${encodeURIComponent(entryId)}&profileKey=${encodeURIComponent(profileKey)}`,
       {
@@ -458,7 +465,7 @@ const stopReviewVoiceInput = async (
           Authorization: `Bearer ${sessionData?.session?.access_token || ""}`,
         },
       }
-    );
+    ).catch(offline);
 
     const result = await response.json().catch(() => ({}));
     const versions = response.ok && result.ok && Array.isArray(result.versions)
@@ -480,7 +487,7 @@ const stopReviewVoiceInput = async (
 
     const latestVersion = versions?.[0];
     if (!latestVersion) {
-      alert("There is no earlier version to restore.");
+      feedback.error("There is no earlier version to restore.");
       return;
     }
 
@@ -489,6 +496,7 @@ const stopReviewVoiceInput = async (
     }
 
     const { data: sessionData } = await supabase.auth.getSession();
+    feedback.clear();
     const response = await fetch("/api/playbook-versions", {
       method: "POST",
       headers: {
@@ -500,11 +508,11 @@ const stopReviewVoiceInput = async (
         entryId: entry.id,
         versionId: latestVersion.id,
       }),
-    });
+    }).catch(offline);
 
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.ok || !result.entry) {
-      alert(result.error || "Root could not restore the previous version.");
+      feedback.error("Root could not restore the previous version.");
       return;
     }
 
@@ -525,6 +533,7 @@ const stopReviewVoiceInput = async (
   return (
   <RootAtmosphere type="reflection">
     <main style={styles.page}>
+        {feedback.notice}
       <Nav />
 
       <section style={styles.shell}>
@@ -877,15 +886,16 @@ const stopReviewVoiceInput = async (
           style={styles.saveButton}
           onClick={async () => {
             const { data: sessionData } = await supabase.auth.getSession();
+            feedback.clear();
             const response = await fetch("/api/personal-playbook", {
               method: "PATCH",
               headers: { Authorization: `Bearer ${sessionData?.session?.access_token || ""}`, "Content-Type": "application/json" },
               body: JSON.stringify({ profileKey, entryId: reviewEntry.id, content: reviewPreview }),
-            });
-            const result = await response.json();
+            }).catch(offline);
+            const result = await response.json().catch(() => ({}));
 
             if (!response.ok || !result.ok) {
-              alert(result.error || "Could not save update.");
+              feedback.error("Could not save update.");
               return;
             }
 

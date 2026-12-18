@@ -182,7 +182,7 @@ if (!identity?.personal?.orientationCompleted) {
   return;
 }
 
-  const storedJourney = localStorage.getItem("root_journey_v1");
+  const storedJourney = localStorage.getItem("root_journey_v1:" + identity?.user?.id);
 
   if (storedJourney) {
     try {
@@ -218,7 +218,7 @@ if (!identity?.personal?.orientationCompleted) {
 
 checkUser();
 
-    const storedJourney = localStorage.getItem("root_journey_v1");
+    const storedJourney = localStorage.getItem("root_journey_v1:" + identity?.user?.id);
 
     if (storedJourney) {
       try {
