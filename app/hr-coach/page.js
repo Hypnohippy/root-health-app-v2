@@ -441,8 +441,6 @@ function RootContextCard({ context }) {
       })
     );
 
-    localStorage.setItem("root_profile_key_v1", membership.profile_key);
-
     const report = await loadAuthorisedOrganisationReport(orgId);
     setServerSnapshot(report.snapshot);
     setOrganisation(report.snapshot.organisation);

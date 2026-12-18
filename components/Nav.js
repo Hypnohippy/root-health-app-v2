@@ -2,6 +2,11 @@
 
 import { useState } from "react";
 import { useRoot } from "../context/RootContext";
+import { usePathname } from "next/navigation";
+import { guidedStep, isWorkplacePage } from "../lib/rootNavigator";
+import { clearRootIdentity } from "../lib/rootIdentity";
+import { supabase } from "../lib/supabase";
+import WorkplaceLabel from "./WorkplaceLabel";
 import ExperienceSwitcher from "./ExperienceSwitcher"; 
 
 export default function Nav() {
@@ -12,7 +17,25 @@ export default function Nav() {
   const activeWorkplaceMembership =
     identity?.workplace?.activeOrganisation || null;
 
-  const personalLinks = [
+  const pathname = usePathname();
+  const workplace = activeWorkplaceMembership && (activeExperience === "workplace" || isWorkplacePage(pathname));
+  const step = !workplace && guidedStep(identity);
+  const [signOutError, setSignOutError] = useState(false);
+  async function leave() {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) return setSignOutError(true);
+    try {
+      sessionStorage.removeItem("root_body_handoff:" + identity.user.id);
+      sessionStorage.removeItem("root_focus:" + identity.user.id);
+    } catch { /* Optional handoffs may be unavailable. */ }
+    clearRootIdentity();
+    window.location.assign("/login");
+  }
+  const personalLinks = step ? [
+    { href: "/" + step, label: "Your journey" },
+    { href: "/safety", label: "Safety & emergency support" },
+    { href: "/forgot-password", label: "Account recovery" },
+  ] : [
     { href: "/", label: "Home" },
     { href: "/coach", label: "Coach" },
     { href: "/safety", label: "Safety & Support" },
@@ -65,15 +88,17 @@ export default function Nav() {
   ];
 
   const links =
-    activeExperience === "workplace"
+    workplace
       ? workplaceLinks
       : personalLinks;
 
   return (
     <>
+      {signOutError && <p role="alert">Root couldn’t sign you out. Please try again.</p>}
       <nav style={styles.nav}>
         <a href="/" style={styles.logo}>
-          Root
+          {workplace
+            ? <WorkplaceLabel /> : "Root"}
         </a>
 
         <div style={styles.desktopLinks}>
@@ -87,7 +112,7 @@ export default function Nav() {
             </a>
           ))}
 
-          <ExperienceSwitcher />
+          {step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
         </div>
 
         <button
@@ -102,7 +127,7 @@ export default function Nav() {
 
       {open && (
         <div style={styles.mobilePanel}>
-          <ExperienceSwitcher />
+          {step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
 
           {links.map((link) => (
             <a
@@ -125,7 +150,7 @@ export default function Nav() {
         }
 
         @media (min-width: 961px) {
-          nav button {
+          nav > button {
             display: none !important;
           }
         }

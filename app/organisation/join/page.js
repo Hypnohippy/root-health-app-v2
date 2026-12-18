@@ -318,8 +318,6 @@ export default function OrganisationJoinPage() {
         setLoading(false);
         return;
       }
-      const membership = joined.membership;
-      localStorage.setItem("root_profile_key_v1", membership.profile_key);
       localStorage.setItem("root_active_organisation_v1", organisationData.id);
       localStorage.removeItem(PENDING_JOIN_KEY);
       setJoinedOrganisation(organisationData);
@@ -340,35 +338,10 @@ export default function OrganisationJoinPage() {
       return;
     }
 
-    localStorage.setItem(
-      "root_profile_key_v1",
-      membership.profile_key
-    );
 
     localStorage.setItem(
       "root_active_organisation_v1",
       organisationData.id
-    );
-
-    localStorage.setItem(
-      "root_profile_v1",
-      JSON.stringify({
-        profile_key:
-          membership.profile_key,
-
-        email:
-          membership.email ||
-          user.email ||
-          "",
-
-        name:
-          membership.name ||
-          "",
-
-        department:
-          membership.department ||
-          "",
-      })
     );
 
     localStorage.setItem(

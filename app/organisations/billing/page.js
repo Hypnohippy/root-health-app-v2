@@ -6,6 +6,7 @@ import {
 } from "react";
 
 import { supabase } from "../../../lib/supabase";
+import { useRoot } from "../../../context/RootContext";
 import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
 import RootEnso from "../../../components/RootEnso";
@@ -15,6 +16,11 @@ import {
 } from "../../../lib/rootTrialStatus";
 
 export default function OrganisationBillingPage() {
+  const { identity, loading: checkingIdentity } = useRoot();
+  const owners = identity?.workplace?.billingMemberships || [];
+  const requested = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("organisation_id");
+  const selectedId = requested || (identity?.organisationContext?.activeMembership?.billing
+    ? identity.organisationContext.activeMembership.organisation_id : owners[0]?.organisation_id);
   const [loading, setLoading] =
     useState(true);
 
@@ -30,8 +36,14 @@ export default function OrganisationBillingPage() {
     useState("");
 
   useEffect(() => {
+    if (checkingIdentity) return;
+    if (!selectedId || !owners.some(m => m.organisation_id === selectedId)) {
+      setLoading(false);
+      setError("Select a workplace where you have owner billing access.");
+      return;
+    }
     loadBillingContext();
-  }, []);
+  }, [checkingIdentity, selectedId, identity]);
 
   async function loadBillingContext() {
     setLoading(true);
@@ -71,6 +83,9 @@ export default function OrganisationBillingPage() {
           "user_id",
           user.id
         )
+        .eq("organisation_id", selectedId)
+        .eq("role", "organisation_admin")
+        .not("activated_at", "is", null)
         .maybeSingle();
 
       if (
@@ -80,19 +95,6 @@ export default function OrganisationBillingPage() {
         setError(
           "Root could not find your organisation membership."
         );
-
-        return;
-      }
-
-      if (
-        ![
-          "organisation_admin",
-          "hr_admin",
-        ].includes(
-          membership.role
-        )
-      ) {
-        window.location.href = "/";
 
         return;
       }
@@ -190,7 +192,9 @@ export default function OrganisationBillingPage() {
           headers: {
             Authorization:
               `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
           },
+          body: JSON.stringify({ organisationId: currentMembership.organisation_id }),
         }
       );
 
@@ -303,7 +307,7 @@ export default function OrganisationBillingPage() {
    * Already subscribed.
    */
 
-  if (trialStatus.isPaid) {
+  if (trialStatus.isDemo || trialStatus.isPaid) {
     return (
       <RootAtmosphere type="coach">
         <Nav />
@@ -323,9 +327,9 @@ export default function OrganisationBillingPage() {
               </h1>
 
               <p style={styles.lead}>
-                {organisationName} has an
-                active Root Workplace
-                subscription.
+                {organisationName} {trialStatus.isDemo
+                  ? "has permanent demonstration access. No renewal is required."
+                  : "has an active Root Workplace subscription."}
               </p>
 
               <div style={styles.activeMessage}>

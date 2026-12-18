@@ -1,4 +1,5 @@
 "use client";
+import WorkplaceLabel from "../../components/WorkplaceLabel";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import ExecutiveBusinessEvidence from "../../components/ExecutiveBusinessEvidence";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
@@ -734,11 +735,6 @@ localStorage.setItem(
   })
 );
 
-localStorage.setItem(
-  "root_profile_key_v1",
-  membership.profile_key
-);
-
 const orgId = membership.organisation_id;
 
     if (!orgId) {
@@ -1101,6 +1097,7 @@ return (
             ROOT
           </p>
 
+          <WorkplaceLabel />
           <h1 style={styles.briefTitle}>
             Organisational Intelligence
             Review

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { supabase } from "../../lib/supabase";
 import { resolvePersonalRootContext } from "../../lib/personalRootContext";
+import { supabase } from "../../lib/supabase";
+import usePersonalJourney from "../../components/usePersonalJourney";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
@@ -74,37 +75,26 @@ export default function OrientationPage() {
 
   const atmosphere = selected?.atmosphere || "coach";
 
+  const [identityError, setIdentityError] = useState(false);
+  const guide = usePersonalJourney("orientation");
   const beginJourney = async () => {
-  if (!selected) return;
-
-  localStorage.setItem(
-    "root_journey_v1",
-    JSON.stringify({
-      focus: selected.id,
-      title: selected.title,
-      startedAt: Date.now(),
-      nextStep: "body",
-    })
-  );
-
-  const identityResult = await resolvePersonalRootContext({ client: supabase });
-  const profileKey = identityResult.context?.profileKey || null;
-
-  if (profileKey) {
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        orientation_completed: true,
-      })
-      .eq("profile_key", profileKey);
-
-    if (error) {
-      console.error("Orientation completion error:", error);
+    if (!selected || guide.blocked) return;
+    setIdentityError(false);
+    if (guide.identity?.personal?.hasProfile) {
+      const owner = await resolvePersonalRootContext({ client: supabase });
+      if (!owner.ok || owner.context.userId !== guide.identity.user.id ||
+          owner.context.profileKey !== guide.identity.personal.profileKey) {
+        setIdentityError(true);
+        return;
+      }
     }
-  }
-
-  window.location.href = "/assessment?from=orientation";
-};
+    // Optional display context only. The saved profile step controls routing.
+    try {
+      sessionStorage.setItem("root_focus:" + guide.identity.user.id, selected.id);
+    } catch { /* Navigation also works when browser storage is disabled. */ }
+    if (guide.active) return guide.advance();
+    window.location.assign("/assessment");
+  };
 
   return (
     <RootAtmosphere type={atmosphere}>
@@ -209,7 +199,9 @@ export default function OrientationPage() {
                 </div>
               </div>
 
-              <button style={styles.beginButton} onClick={beginJourney}>
+              {identityError && <p role="alert">Root couldn’t confirm your Personal profile. Please check your sign-in and try again.</p>}
+              {guide.panel}
+              <button disabled={guide.blocked} style={styles.beginButton} onClick={beginJourney}>
                 Begin Root Check-In
               </button>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import usePersonalFeedback from "../../components/usePersonalFeedback";
+
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import Nav from "../../components/Nav";
@@ -27,6 +29,7 @@ function HealthContextField({ field, value, onChange }) {
 }
 
 export default function ProfilePage() {
+  const feedback = usePersonalFeedback();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [personalContext, setPersonalContext] = useState(null);
@@ -91,6 +94,7 @@ export default function ProfilePage() {
   };
 
   const saveProfile = async () => {
+  feedback.clear();
   const healthContext = assessPersonalHealthContext(profile);
   if (!healthContext.complete) {
     setHealthContextMessage(
@@ -110,16 +114,11 @@ export default function ProfilePage() {
   } = await supabase.auth.getUser();
 
   if (userError || !user || !profileKey || user.id !== personalContext?.userId) {
-    alert("Root could not confirm your signed-in account.");
+    feedback.error("Root could not confirm your signed-in account.");
     return;
   }
 
-    const { error } = await supabase
-  .from("profiles")
-  .upsert(
-    {
-      user_id: user.id,
-      profile_key: profileKey,
+    const { error } = await supabase.from("profiles").update({
       name: profile.name,
       age: profile.age,
       height: profile.height,
@@ -127,26 +126,25 @@ export default function ProfilePage() {
       goal: profile.goal,
       ...healthContextValuesFromRecord(profile),
       diet: profile.diet,
-    },
-    { onConflict: "profile_key" }
-  );
+    }).eq("user_id", user.id).eq("profile_key", profileKey).select("profile_key").single();
 
     if (error) {
       console.error("Save profile error:", error);
-      alert(error.message);
+      feedback.error("Root couldn’t save your profile. Your changes are still here. Please try again.");
       return;
     }
 
-    alert("Profile saved");
+    feedback.success("Profile saved.");
   } catch (error) {
     console.error(error);
-    alert("Unexpected error saving profile.");
+    feedback.error("Root couldn’t confirm the save. Please check your connection and try again.");
   } finally {
     setSaving(false);
   }
 };
 
   const update = (key, value) => {
+    feedback.clear();
     setProfile((prev) => ({
       ...prev,
       [key]: value,
@@ -162,6 +160,7 @@ export default function ProfilePage() {
   <Nav />
 
   <main style={styles.page}>
+        {feedback.notice}
     <section style={styles.shell}>
           <div style={styles.logoWrap}>
   <RootEnso size={86} />

@@ -1024,20 +1024,12 @@ if (secureSetupMode) {
     legacyOrganisationId = null;
   }
 
-  const member =
-    workplaceMemberships.find(
-      (item) =>
-        item.organisation_id ===
-        rememberedOrganisationId
-    ) ||
-    workplaceMemberships.find(
-      (item) =>
-        item.organisation_id ===
-        legacyOrganisationId
-    ) ||
-    (workplaceMemberships.length === 1 ? workplaceMemberships[0] : null);
-
-  if (!member) {
+  const selectedId = rememberedOrganisationId || legacyOrganisationId;
+  const member = selectedId
+    ? workplaceMemberships.find(item => item.organisation_id === selectedId)
+    : (workplaceMemberships.length === 1 ? workplaceMemberships[0] : null);
+  const coverage = member && await supabase.rpc("root_workplace_access", { org: member.organisation_id });
+  if (!member || coverage.error || coverage.data !== true) {
     setErrorMessage(
       "Select your workplace using Switch organisation, then return to Organisation Learning."
     );
@@ -1053,11 +1045,6 @@ if (secureSetupMode) {
     ...member,
     user_id: user.id,
   });
-
-  localStorage.setItem(
-  "root_profile_key_v1",
-  member.profile_key
-);
 
 localStorage.setItem(
   "root_active_organisation_v1",

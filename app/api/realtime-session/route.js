@@ -74,7 +74,11 @@ function summariseSharedKnowledge(knowledge = null) {
   ].join("\n");
 }
 
+import { personalAccessDenied } from "../../../lib/personalAccess.server.js";
+
 export async function POST(req) {
+  const denied = await personalAccessDenied(req);
+  if (denied) return denied;
   let body;
   try {
     body = await readLimitedRealtimeBody(req);

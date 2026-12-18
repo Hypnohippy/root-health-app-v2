@@ -7,18 +7,6 @@ import {
 
 import { supabase } from "../../../lib/supabase"; 
 
-function makeProfileKey() {
-  if (
-    typeof crypto !== "undefined" &&
-    crypto.randomUUID
-  ) {
-    return crypto.randomUUID();
-  }
-
-  return `profile-${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2)}`;
-}
 
 export default function OrganisationProfilePage() {
   const [name, setName] =
@@ -327,65 +315,7 @@ if (!organisationUnitId) {
 
     if (existingProfileError) {
       setError(
-        existingProfileError.message ||
         "Root could not check your existing profile."
-      );
-
-      setSaving(false);
-      return;
-    }
-
-    const membershipProfileKey =
-      localStorage.getItem(
-        "root_profile_key_v1"
-      ) ||
-      makeProfileKey();
-
-    const personalProfileKey =
-      existingProfile?.profile_key ||
-      membershipProfileKey;
-
-    const {
-      error: profileError,
-    } =
-      await supabase
-        .from("profiles")
-        .upsert(
-          {
-            user_id:
-              user.id,
-
-            profile_key:
-              personalProfileKey,
-
-            name:
-              name.trim(),
-
-            email:
-              authenticatedEmail,
-
-            age:
-              age.trim(),
-
-            department:
-              department.trim(),
-
-            organisation_id:
-              organisation.organisation_id,
-
-            organisation_name:
-              organisation.organisation_name,
-          },
-          {
-            onConflict:
-              "profile_key",
-          }
-        );
-
-    if (profileError) {
-      setError(
-        profileError.message ||
-        "Could not save profile."
       );
 
       setSaving(false);
@@ -423,13 +353,37 @@ if (!organisationUnitId) {
 
 if (existingMembershipError) {
   setError(
-    existingMembershipError.message ||
-      "Root could not check your existing organisation role."
+    "Root could not check your existing organisation role."
   );
 
   setSaving(false);
   return;
 }
+
+    if (!existingMembership) {
+      setError("Please confirm your organisation membership before continuing.");
+      setSaving(false);
+      return;
+    }
+
+    // Organisation setup must not overwrite an existing Personal profile.
+    // A new profile gets its own key, never a key supplied by the browser.
+    if (!existingProfile) {
+      const { error } = await supabase.from("profiles").insert({
+        user_id: user.id,
+        profile_key: crypto.randomUUID(),
+        name: name.trim(),
+        email: authenticatedEmail,
+        age: age.trim(),
+        department: department.trim(),
+        orientation_completed: false,
+      });
+      if (error) {
+        setError("Root couldn’t confirm your Personal profile. Please try again.");
+        setSaving(false);
+        return;
+      }
+    }
 
     const { error: memberError } = await supabase.rpc("update_workforce_membership_profile", {
       p_organisation_id: organisation.organisation_id,
@@ -448,44 +402,12 @@ if (existingMembershipError) {
       return;
     }
 
-    localStorage.setItem(
-      "root_profile_key_v1",
-      personalProfileKey
-    );
 
     localStorage.setItem(
       "root_active_organisation_v1",
       organisation.organisation_id
     );
 
-    localStorage.setItem(
-      "root_profile_v1",
-      JSON.stringify({
-        profile_key:
-          personalProfileKey,
-
-        user_id:
-          user.id,
-
-        name:
-          name.trim(),
-
-        email:
-          authenticatedEmail,
-
-        age:
-          age.trim(),
-
-        department:
-          department.trim(),
-
-        organisation_id:
-          organisation.organisation_id,
-
-        organisation_name:
-          organisation.organisation_name,
-      })
-    );
 
     setEmail(
       authenticatedEmail

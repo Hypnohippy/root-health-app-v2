@@ -9,6 +9,7 @@ import { trackPersonalAcquisition } from "../../../lib/personalAcquisition.clien
 const PERSONAL_PLAN_KEY = "root_pending_personal_plan_v1";
 
 export default function PersonalJoinPage() {
+  const [coverageEnded, setCoverageEnded] = useState(false);
   const router = useRouter();
 
   const [selectedPlan, setSelectedPlan] = useState("annual");
@@ -63,6 +64,7 @@ export default function PersonalJoinPage() {
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     rememberPersonalReferral(window.location.search, localStorage);
+    setCoverageEnded(searchParams.get("coverage") === "ended");
     const requestedPlan = searchParams.get("plan");
     const storedPlan = localStorage.getItem(PERSONAL_PLAN_KEY);
     const safePlan = [requestedPlan, storedPlan].find(
@@ -75,7 +77,7 @@ export default function PersonalJoinPage() {
       setMessage("Checkout was cancelled. Your membership has not started.");
     }
 
-    if (searchParams.get("checkout") !== "resume") return;
+    if (searchParams.get("coverage") === "ended" || searchParams.get("checkout") !== "resume") return;
 
     const resumePlan = safePlan || "annual";
     let resumed = false;
@@ -235,6 +237,8 @@ export default function PersonalJoinPage() {
         <div className="joinIntro">
           <span className="eyebrow">ROOT PERSONAL</span>
 
+          {coverageEnded && <p role="status">Your workplace cover has ended. Your history is preserved.
+            You can choose a Personal subscription using the same account. Nothing starts automatically.</p>}
           <h1>
             MAKE ROOT
             <br />

@@ -84,7 +84,7 @@ function MiniInsightCard({
 }
 
 export default function Home() {
-  const { identity } = useRoot();
+  const { identity, loading: identityLoading } = useRoot();
   const [journey, setJourney] = useState(null);
   const [userName, setUserName] = useState("");
 
@@ -182,7 +182,7 @@ if (!identity?.personal?.orientationCompleted) {
   return;
 }
 
-  const storedJourney = localStorage.getItem("root_journey_v1");
+  const storedJourney = localStorage.getItem("root_journey_v1:" + identity?.user?.id);
 
   if (storedJourney) {
     try {
@@ -218,7 +218,7 @@ if (!identity?.personal?.orientationCompleted) {
 
 checkUser();
 
-    const storedJourney = localStorage.getItem("root_journey_v1");
+    const storedJourney = localStorage.getItem("root_journey_v1:" + identity?.user?.id);
 
     if (storedJourney) {
       try {
@@ -250,27 +250,19 @@ checkUser();
       }
     }
   }, []);
+  const personalSubscriptionActive = !identityLoading && identity?.personal?.accessSource === "subscription";
+  const selectedMembership = identityLoading ? null : identity?.organisationContext?.activeMembership;
+  const employeeMembership =
+    !personalSubscriptionActive && selectedMembership?.covered && selectedMembership.role === "employee"
+      ? selectedMembership
+      : null;
+
   useEffect(() => {
   let cancelled = false;
 
   async function loadEmployeeProgramme() {
     setProgrammeLoading(true);
     setEmployeeProgramme(null);
-
-    /*
-     * Private personal users have no organisation membership.
-     *
-     * HR and organisation administrators must not receive the
-     * employee continuation card because they manage the
-     * organisation through Workplace mode.
-     */
-    const memberships = Array.isArray(identity?.organisations)
-      ? identity.organisations
-      : [];
-
-    const employeeMembership = memberships.find(
-      (membership) => membership?.role === "employee"
-    );
 
     if (!employeeMembership?.organisation_id) {
       if (!cancelled) {
@@ -292,6 +284,8 @@ checkUser();
           subscription_status,
           subscription_plan,
           subscription_active,
+          demonstration_access,
+          paid_through,
           renewal_date
         `
       )
@@ -347,7 +341,7 @@ checkUser();
   return () => {
     cancelled = true;
   };
-}, [identity]);
+}, [employeeMembership]);
 
   useEffect(() => {
   const load = async () => {
@@ -585,9 +579,22 @@ checkUser();
             </div>
           </div>
 
-          <p style={styles.welcome}>{adaptiveGreeting}</p>
+          <p style={styles.welcome}>{adaptiveGreeting}{identity?.personal?.firstName ? `, ${identity.personal.firstName}` : ""}</p>
 
-{!programmeLoading && employeeProgramme && (
+{personalSubscriptionActive && (
+  <section style={styles.employeeProgrammeCard}>
+    <div style={styles.employeeProgrammeHeader}>
+      <h2 style={styles.employeeProgrammeTitle}>Root Personal</h2>
+      <span style={styles.employeeProgrammeStatus}>Subscription active</span>
+    </div>
+    <p style={styles.employeeProgrammeText}>
+      Your Personal subscription keeps your access and history with you whichever organisation you select.
+    </p>
+  </section>
+)}
+
+{!programmeLoading && employeeProgramme &&
+  employeeProgramme.organisation.id === employeeMembership?.organisation_id && (
   <section style={styles.employeeProgrammeCard}>
     <div style={styles.employeeProgrammeHeader}>
       <div>
