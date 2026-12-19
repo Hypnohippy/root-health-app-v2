@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { supabase } from "../../lib/supabase";
+import IntroducerAiBudgetPanel from "../../components/admin/IntroducerAiBudgetPanel";
 
 export default function RootGlobalAdminPage() {
   const [
@@ -600,6 +601,8 @@ export default function RootGlobalAdminPage() {
                 href="/login"
               />
             </AdminSection>
+
+            <IntroducerAiBudgetPanel />
 
             <div style={styles.note}>
               <strong>
