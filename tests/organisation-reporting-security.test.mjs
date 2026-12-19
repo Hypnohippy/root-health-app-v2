@@ -112,7 +112,8 @@ test("warm reporting refreshes 1 → 5 → 6 and rechecks each identity and orga
         data = [{ organisation_id: org, user_id: actor, role: "hr_admin" }];
       }
     }
-    if (table === "wellbeing_assessments") data = rows[org];
+    if (actor === settings.SUPABASE_SERVICE_ROLE_KEY) assert.ok(!["wellbeing_assessments", "mind_entries", "journal_entries", "body_signals", "intervention_outcomes"].includes(table));
+    if (table === "reporting_wellbeing_assessments") data = rows[org];
     if (reusable) cache.set(key, structuredClone(data));
     return Response.json(data);
   });
