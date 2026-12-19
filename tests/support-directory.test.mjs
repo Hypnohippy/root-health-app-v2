@@ -69,7 +69,8 @@ test("only the exact safety route is public and emergency help precedes the dire
   assert.match(nav.slice(nav.indexOf("const personalLinks"),nav.indexOf("const workplaceLinks")), /href: "\/safety", label: "Safety & Support"/);
   for (const route of ["mind", "coach", "journal"]) assert.match(await page(route), /href="\/safety(#support)?"/);
   const safety = await page("safety");
-  assert.doesNotMatch(safety, /<Nav|useRoot|supabase|ExperienceSwitcher/);
+  assert.match(safety, /<Nav \/>/);
+  assert.doesNotMatch(safety, /useRoot|supabase|ExperienceSwitcher/);
   assert.match(safety, /id="support"[^]*?topic="emergency"[^]*?Talk to someone[^]*?SupportOptions directory/);
   assert.equal(supportFor("emergency")[0].phone,"999");
 });
