@@ -12,14 +12,16 @@ import ExperienceSwitcher from "./ExperienceSwitcher";
 export default function Nav() {
   const [open, setOpen] = useState(false);
 
-  const { activeExperience, identity } = useRoot();
+  const { activeExperience, identity, loading, canUsePersonal, canUseWorkplace } = useRoot();
+  const pathname = usePathname();
+  const safety = pathname === "/safety";
+  const guest = safety && (loading || !identity?.user?.id);
 
   const activeWorkplaceMembership =
     identity?.workplace?.activeOrganisation || null;
 
-  const pathname = usePathname();
-  const workplace = activeWorkplaceMembership && (activeExperience === "workplace" || isWorkplacePage(pathname));
-  const step = !workplace && guidedStep(identity);
+  const workplace = (!safety || (!guest && canUseWorkplace)) && activeWorkplaceMembership && (activeExperience === "workplace" || isWorkplacePage(pathname));
+  const step = !guest && !workplace && guidedStep(identity);
   const [signOutError, setSignOutError] = useState(false);
   async function leave() {
     const { error } = await supabase.auth.signOut({ scope: "local" });
@@ -87,16 +89,17 @@ export default function Nav() {
     },
   ];
 
-  const links =
-    workplace
-      ? workplaceLinks
-      : personalLinks;
+  const home = { href: guest ? "/welcome" : "/", label: "Home" };
+  const links = guest ? [home, { href: "/login", label: "Sign In" }]
+    : workplace ? workplaceLinks
+    : safety && !canUsePersonal ? [home]
+    : personalLinks;
 
   return (
     <>
       {signOutError && <p role="alert">Root couldn’t sign you out. Please try again.</p>}
       <nav style={styles.nav}>
-        <a href="/" style={styles.logo}>
+        <a href={safety && workplace ? "/org-insights" : home.href} style={styles.logo}>
           {workplace
             ? <WorkplaceLabel /> : "Root"}
         </a>
@@ -112,13 +115,14 @@ export default function Nav() {
             </a>
           ))}
 
-          {step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
+          {guest ? null : step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
         </div>
 
         <button
           type="button"
           style={styles.menuButton}
           onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
           aria-label={open ? "Close navigation" : "Open navigation"}
         >
           {open ? "×" : "☰"}
@@ -127,7 +131,7 @@ export default function Nav() {
 
       {open && (
         <div style={styles.mobilePanel}>
-          {step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
+          {guest ? null : step ? <button type="button" style={styles.link} onClick={leave}>Sign out</button> : <ExperienceSwitcher />}
 
           {links.map((link) => (
             <a

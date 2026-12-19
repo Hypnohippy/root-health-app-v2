@@ -1,3 +1,4 @@
+import Nav from "../../components/Nav";
 import SupportOptions from "../../components/SupportOptions";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import RootEnso from "../../components/RootEnso";
@@ -6,6 +7,7 @@ export default function SafetyPage() {
   return (
     <RootAtmosphere type="grounding">
 
+      <Nav />
       <main style={styles.page}>
         <section id="support" style={styles.shell}>
           <div style={styles.logoWrap}>
@@ -83,13 +85,16 @@ export default function SafetyPage() {
 
 const styles = {
   page: {
+    paddingTop: "112px",
     minHeight: "100vh",
     display: "flex",
     justifyContent: "center",
-    padding: "clamp(8px, 3vw, 28px)",
+    paddingInline: "clamp(8px, 3vw, 28px)",
+    paddingBottom: "clamp(8px, 3vw, 28px)",
   },
 
   shell: {
+    scrollMarginTop: "112px",
     width: "100%",
     maxWidth: "900px",
     background: "rgba(255,255,255,0.20)",

@@ -56,7 +56,17 @@ export function RootProvider({ children }) {
   }
 
   useEffect(() => {
-    if (publicSafety) return;
+    // Safety renders immediately. Only verified sessions enhance its menu.
+    if (publicSafety) {
+      let current = true;
+      setLoading(true);
+      getRootIdentity().catch(() => null).then(latest => {
+        if (!current) return;
+        setIdentity(latest);
+        setLoading(false);
+      });
+      return () => { current = false; };
+    }
     async function initialise() {
       const stored = getStoredRootIdentity();
 
@@ -87,6 +97,10 @@ export function RootProvider({ children }) {
       try {
         const latest = await getRootIdentity();
         if (disposed || signature(identity) === signature(latest)) return;
+        if (publicSafety) {
+          setIdentity(latest);
+          return;
+        }
         const previous = identity.workplace?.activeOrganisation;
         const next = latest?.workplace?.activeOrganisation;
         if (identity.user.id !== latest?.user?.id ||
@@ -126,7 +140,7 @@ export function RootProvider({ children }) {
       window.removeEventListener("pageshow", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [identity, loading]);
+  }, [identity, loading, publicSafety]);
 
   const value = {
     loading,
