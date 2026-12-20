@@ -27,3 +27,10 @@ A provider listing does not prove UK working-day conventions or metric coverage.
 ## Processor comparison
 
 Direct feeds avoid an extra aggregator. A unified service may copy raw data even if Root only requests totals. Check fields at collection, logs, retention, erasure, region, subprocessors and UK transfer terms before authorising live data. Merge offers [regional options](https://www.merge.dev/security), a [DPA](https://www.merge.dev/legal/data-processing-agreement) and [plan-based log retention](https://help.merge.dev/articles/6871253-what-is-merge-s-log-and-data-retention-policy) including three days for Free/Launch request logs. Confirm EU provisioning before linking. Kombo publishes [security arrangements](https://www.kombo.dev/security) and a [DPA with UK transfer provisions](https://www.kombo.dev/legal/data-processing-agreement-global-2026-09-17.pdf). Neither vendor's documents alone establish UK-only hosting or suitability for Root. Prefer direct aggregate sharing until several providers justify the extra cost and processing.
+
+## Root Connect backlog · employer-defined measures
+
+- Actual productivity. Employers define output, units, period, source and any denominator such as paid hours. Compare only periods with compatible definitions and coverage.
+- Customer satisfaction. Employers define the survey or rating source, scale, period and response count. Preserve the basis for any weighted comparison.
+
+Both measures require employer-supplied evidence. Missing observations remain unavailable. Employee difficulty getting work done is a separate self-reported measure and cannot substitute for either business measure. No connector or new collection is enabled by this entry.

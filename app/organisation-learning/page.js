@@ -17,22 +17,7 @@ import {
 } from "../../lib/rootIdentity";
 
 import {BUSINESS_EVENT_OPTIONS,INITIATIVE_OPTIONS} from "../../lib/learningColumns";
-const WATCH_OPTIONS = [
-  "Stress",
-  "Burnout",
-  "Recovery",
-  "Sleep",
-  "Retention",
-  "Sickness absence",
-  "Productivity",
-  "Customer satisfaction",
-  "Agency spend",
-  "Manager confidence",
-  "Workload and time pressure", "Workplace bullying and harassment", "Workplace conflict",
-  "Family and caring pressures", "Organisational change", "Management support",
-  "Isolation and belonging", "Financial pressure", "Accessibility and adjustments",
-  "Concentration and focus",
-];
+import {WATCH_PRIORITIES as WATCH_OPTIONS} from "../../lib/rootOrganisationPriorities";
 
 const EMPTY_MEASURES = {
   departures:"",headcount:"",
@@ -2253,11 +2238,15 @@ if (secureSetupToken) {
       return;
     }
 
+    if(otherWatchConcern.trim() && otherWatchConcern.trim().length<4){
+      setErrorMessage("Enter at least four characters for the other concern or clear it.");return;
+    }
     const hasAnyMeasure = ledger.file || Object.values(measures).some(
       (value) => value !== ""
     );
 
     const hasContext =
+      Boolean(previousReview?.watch_items?.length) ||
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
       selectedWatchItems.length > 0 ||
@@ -2304,7 +2293,7 @@ if (secureSetupToken) {
     try {
       const {business_events,business_event_notes,initiatives,initiative_notes,watch_items,root_reflection,confidence_label}=payload;
       const review={business_events,business_event_notes,initiatives,initiative_notes,watch_items,root_reflection,confidence_label};
-      await ledger.save(entries,{review,context:ledger.context});
+      await ledger.save(entries,{review,context:ledger.context,expected_priorities:previousReview?.watch_items??[]});
       data={...review,created_at:new Date().toISOString(),review_date:payload.review_date,business_context:ledger.context};
     } catch(e) {
       setErrorMessage(e.message);setSaving(false);return;
@@ -3717,8 +3706,7 @@ window.scrollTo({
                 <h2>What support or changes have been introduced?</h2>
 
                 <p className="cardIntro">
-                  Root will remember when initiatives began and observe what
-                  happened during the same period.
+                  Selections use the review date. Import dated initiatives for earlier starts. Record delivery and a target in Intervention Review to evaluate an outcome.
                 </p>
 
                 <div className="choiceGrid">
@@ -3764,8 +3752,7 @@ window.scrollTo({
                 <h2>What would you like Root to watch?</h2>
 
                 <p className="cardIntro">
-                  Root will look for meaningful relationships over time and
-                  report them using an appropriate level of confidence.
+                  Root reviews available measures when you open a report. Where evidence is missing, a priority remains a question to investigate.
                 </p>
 
                 <div className="watchGrid">

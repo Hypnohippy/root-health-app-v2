@@ -16,7 +16,7 @@ export async function GET(request){
     const actions=actionPage.actions.filter(a=>a.type==="intervention");
     const [membersResult,assessmentsResult,deliveriesResult,reflectionsResult,feedbackResult]=await Promise.all([
       reportingDb.from("organisation_members").select("profile_key,organisation_id,user_id,role,activated_at,revoked_at").eq("organisation_id",access.organisationId),
-      reportingDb.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score")
+      reportingDb.from("wellbeing_assessments").select("organisation_id,profile_key,assessment_type,created_at,stress_score,burnout_score,sleep_score,recovery_score,mood_score,focus_score,optional_scores")
         .eq("organisation_id",access.organisationId).order("created_at",{ascending:false}).limit(10000),
       reportingDb.from("organisation_intervention_deliveries").select("action_id,organisation_id,delivery_format,delivered_by,delivery_status,attendance_count,coverage,recorded_at").eq("organisation_id",access.organisationId),
       access.supabase.rpc("intervention_reflection_aggregate",{p_organisation_id:access.organisationId}),

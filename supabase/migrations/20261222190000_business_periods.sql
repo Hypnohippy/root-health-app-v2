@@ -86,6 +86,15 @@ begin
    n:=n+1;
  end loop;
  if settings ? 'review' then
+   -- Compare under the organisation lock so a stale form cannot undo another administrator's edit.
+   if jsonb_typeof(settings->'review'->'watch_items') is distinct from 'array' then
+     raise exception 'Missing observation priorities';
+   end if;
+   if coalesce(settings->'expected_priorities','[]'::jsonb) is distinct from coalesce(
+      (select to_jsonb(l.watch_items) from public.organisation_learning_reviews l where l.organisation_id=org
+       order by review_date desc nulls last,created_at desc,id desc limit 1),'[]'::jsonb) then
+     raise exception 'Observation priorities changed' using errcode='40001';
+   end if;
    if jsonb_typeof(settings->'review') <> 'object' or
       jsonb_typeof(coalesce(settings->'context','[]')) <> 'array' or
       jsonb_array_length(coalesce(settings->'context','[]'))>500 then raise exception 'Invalid review'; end if;

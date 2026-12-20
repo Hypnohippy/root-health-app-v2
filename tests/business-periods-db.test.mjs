@@ -13,8 +13,8 @@ test('isolated business ledger, covered roles, rollback and correction history',
  create table organisations(id uuid primary key);insert into organisations values ('${org}'),('${other}');
  create table organisation_actions(id uuid,organisation_id uuid,title text,status text,start_date date,completed_date date,review_date date);
  create table organisation_intervention_deliveries(organisation_id uuid,action_id uuid,delivery_status text);
- create table organisation_learning_reviews(id uuid,organisation_id uuid,review_date date,created_at timestamptz,sickness_days numeric,turnover numeric,agency_spend numeric,overtime_hours numeric,vacancies numeric,created_by uuid,business_events text[],initiatives text[],business_event_notes text,initiative_notes text,watch_items text[],root_reflection text,confidence_label text);
- insert into organisation_learning_reviews values(gen_random_uuid(),'${org}',current_date,now(),0,null,null,null,5);`);
+ create table organisation_learning_reviews(id uuid default gen_random_uuid(),organisation_id uuid,review_date date,created_at timestamptz default now(),sickness_days numeric,turnover numeric,agency_spend numeric,overtime_hours numeric,vacancies numeric,created_by uuid,business_events text[],initiatives text[],business_event_notes text,initiative_notes text,watch_items text[],root_reflection text,confidence_label text);
+ insert into organisation_learning_reviews values(gen_random_uuid(),'${org}',current_date-1,now(),0,null,null,null,5);`);
  await db.exec(await readFile(new URL('../supabase/migrations/20261222190000_business_periods.sql',import.meta.url),'utf8'));
  const read=async(o=org)=>(await db.query('select business_periods($1) as data',[o])).rows[0].data;
  const save=(rows,o=org,settings=null)=>db.query('select record_business_periods($1,$2::jsonb,$3::jsonb)',[o,JSON.stringify(rows),settings&&JSON.stringify(settings)]);
@@ -35,6 +35,10 @@ test('isolated business ledger, covered roles, rollback and correction history',
  await assert.rejects(save([row],org,settings));assert.equal((await read()).context.length,0);
  await save([{...row,measure:'reported_turnover'}],org,settings);
  assert.equal((await read()).context.length,2);
- await db.exec("set app.access='revoked'");await assert.rejects(read());await assert.rejects(save([]));
+ await assert.rejects(save([],org,settings),/Observation priorities changed/);
+ await save([],org,{review:{watch_items:[]},expected_priorities:['Stress']});
+ await db.exec("reset role");
+ assert.equal((await db.query("select count(*)::int as n from organisation_learning_reviews where watch_items=ARRAY['Stress']")).rows[0].n,1);
+ await db.exec("set role authenticated;set app.access='revoked'");await assert.rejects(read());await assert.rejects(save([]));
  }finally{await db.close()}
 });

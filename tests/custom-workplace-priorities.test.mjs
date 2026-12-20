@@ -7,7 +7,7 @@ const proposal=readFileSync(new URL("../app/presentation-support/page.js",import
 test("live workplace priorities include uncommon challenges",()=>{
  for(const option of ["Workplace bullying and harassment","Workload and time pressure","Family and caring pressures","Financial pressure","Accessibility and adjustments","Organisational change"]){
   assert.ok(WATCH_PRIORITIES.includes(option));
-  assert.ok(page.includes(option));
+  assert.match(page,/WATCH_PRIORITIES as WATCH_OPTIONS/);assert.match(page,/WATCH_OPTIONS\.map/);
  }
 });
 test("free-text HR concern is bounded, deduplicated and never classed as measured evidence",()=>{
