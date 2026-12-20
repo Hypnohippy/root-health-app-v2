@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import { useMemo, useState } from "react";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
@@ -52,7 +53,8 @@ export default function DemoInterventionReviewPage(){
   <p>Explore how Root could interpret an intervention's outcome using ordinary anonymous check-ins, without adding another employee questionnaire.</p>
   <strong className="guard">Fictional demonstration — nothing is saved or sent</strong>
   </section>
-  <section className="card"><h2>Fictional delivery confirmation</h2>
+  <BusinessPerformance key={"fictional"} org={"fictional"}  />
+      <section className="card"><h2>Fictional delivery confirmation</h2>
    <p className="muted">Try the details HR would record after any workshop. Online, in person and company-led delivery all feed the same Root evaluation process.</p>
    <div className="demoFields">
      <label>Delivery method<select value={format} onChange={event=>setFormat(event.target.value)}><option value="online">Online</option><option value="in_person">In person</option></select></label>

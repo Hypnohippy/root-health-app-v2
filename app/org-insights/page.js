@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import { withWorkforceContext } from "../../lib/organisationWorkforceContext.js";
 
@@ -2566,6 +2567,7 @@ return (
             <RootEnso size={90} />
             <p style={styles.kicker}>Root Health</p>
             <h1 style={styles.title}>Organisation Insights</h1>
+      <BusinessPerformance key={organisation?.id} org={organisation?.id}  />
             <p style={styles.subtitle}>
               Anonymous wellbeing trends, engagement, support usage and early outcome
               movement for organisational review.

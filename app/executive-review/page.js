@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import ExecutiveBusinessEvidence from "../../components/ExecutiveBusinessEvidence";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
@@ -1105,6 +1106,7 @@ return (
         </div>
       </div>
 
+      <BusinessPerformance key={organisation?.id} org={organisation?.id}  />
       <div style={styles.briefSummary}>
         <p>
           Root has analysed the

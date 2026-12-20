@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
 import { latestRecordedFictionalMeasures } from "../../lib/introducerDemoMeasureHistory.js";
@@ -2570,6 +2571,7 @@ window.scrollTo({
               <span className="timePill">Estimated time: 2–3 minutes</span>
             </div>
           </header>
+      {!isOnboarding && <BusinessPerformance key={membership?.organisation_id} org={membership?.organisation_id} edit />}
 
           {reviewComplete && (
   <section className="reviewCompleteCard">
@@ -4186,6 +4188,8 @@ const pageStyles = `
   }
 
   .shell {
+    min-width: 0;
+    box-sizing: border-box;
     width: 100%;
     max-width: 1220px;
     padding: 38px;

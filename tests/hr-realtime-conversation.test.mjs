@@ -180,7 +180,7 @@ test("WebRTC page flow renders the audio transcript once, keeps playback state, 
     fetch: async url => { state.requests.push(url);
       if (url === "/api/hr-voice-session") return Response.json({ clientSecret: "ephemeral" });
       assert.equal(url, "https://api.openai.com/v1/realtime/calls"); return new Response("answer"); },
-    hrApiAccess: { organisationId: "org-a", accessToken: "user-token" },
+    businessRange: null, hrApiAccess: { organisationId: "org-a", accessToken: "user-token" },
     conversation: [], message: "", voiceSessionRef: { current: null },
     peerConnectionRef: { current: null }, dataChannelRef: { current: null },
     microphoneStreamRef: { current: null }, remoteAudioRef: { current: null },
@@ -215,4 +215,16 @@ test("WebRTC page flow renders the audio transcript once, keeps playback state, 
   assert.equal(JSON.stringify(state.conversation), before);
   assert.equal(state.IsVoiceActive, true);
   api.stopVoiceConversation();
+});
+
+test("voice includes business calculations from the approved organisation only",async()=>{
+ const supabase={rpc:async(name,args)=>{
+   assert.equal(name,"business_periods");assert.equal(args.org,"org-a");
+   return {data:{rows:[{measure:"headcount",amount:130,period_start:"2025-01-01",period_end:"2025-01-31",measured_on:"2025-02-01"}],events:[],costs:[]}};
+ }};
+ let payload="";
+ const handler=createHRVoiceSessionHandler({authorise:async()=>({supabase,organisationId:"org-a"}),loadEvidence:async()=>evidence(4),getApiKey:()=>"fixture",
+  fetchImpl:async(url,init)=>{payload=JSON.parse(init.body).session.instructions;return Response.json({value:"fixture",expires_at:123})}});
+ await handler(request({organisation_id:"org-a",businessRange:["2024-12-01","2024-12-31","2025-01-01","2025-01-31"],businessEvidence:"untrusted_test_amount"}));
+ assert.match(payload,/"selected":/);assert.doesNotMatch(payload,/untrusted_test_amount|SECRET_NAME/);
 });
