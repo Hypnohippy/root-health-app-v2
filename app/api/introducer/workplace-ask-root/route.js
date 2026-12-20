@@ -105,7 +105,7 @@ export async function POST(request) {
             "Explain uncertain patterns honestly. Treat correlation as noncausal; recommend a practical leadership next question or step.",
             "If baseline or outcomes are suppressed, say why and do not infer hidden values.",
             "Do not give medical diagnoses or personalised medical advice. Answer calmly, concretely, in 3–6 short paragraphs.",
-            "Authoritative evidence JSON:", JSON.stringify(evidence), await coachPeriods(null,"fictional",body.businessRange),
+            "Authoritative evidence JSON:", JSON.stringify(evidence), await coachPeriods(access,"fictional",body.businessRange),
           ].join("\n") },
           ...history,
           { role: "user", content: question },

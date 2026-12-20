@@ -18,14 +18,14 @@ test("latest edited figures persist, including a zero, with older values retaine
   ]);
   assert.deepEqual(values, { sickness_days: "98", turnover: "0", agency_spend: "16900", overtime_hours: "430", vacancies: "3" });
 });
-test("fictional prefill stays inside verified introducer branch, with protected GET and saved readback", () => {
+test("fictional previous figures stay inside verified introducer branch, with protected GET and saved readback", () => {
   const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const page = read("app/organisation-learning/page.js");
   const route = read("app/api/introducer/organisation-learning/route.js");
-  assert.match(page, /setMeasures\(recordedFictionalMeasures\)/);
+  assert.match(page, /setDemoPreviousMeasures\(recordedFictionalMeasures\)/);
   assert.match(page, /membership\?\.isIntroducerDemo/);
-  assert.match(page, /setMeasures\(confirmed\)/);
-  assert.match(page, /Fictional figures restored/);
+  assert.match(page, /setDemoPreviousMeasures\(confirmed\)/);
+  assert.doesNotMatch(page, /setMeasures\((confirmed|recordedFictionalMeasures)\)/);
   assert.match(route, /authorizeProfessionalIntroducer/);
   assert.match(route, /created_by: access\.userId/);
   assert.match(route, /organisation_id: access\.grant\.demoOrganisationId/);
