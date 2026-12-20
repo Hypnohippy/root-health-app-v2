@@ -13,7 +13,7 @@ test('isolated business ledger, covered roles, rollback and correction history',
  create table organisations(id uuid primary key);insert into organisations values ('${org}'),('${other}');
  create table organisation_actions(id uuid,organisation_id uuid,title text,status text,start_date date,completed_date date,review_date date);
  create table organisation_intervention_deliveries(organisation_id uuid,action_id uuid,delivery_status text);
- create table organisation_learning_reviews(id uuid,organisation_id uuid,review_date date,created_at timestamptz,sickness_days numeric,turnover numeric,agency_spend numeric,overtime_hours numeric,vacancies numeric);
+ create table organisation_learning_reviews(id uuid,organisation_id uuid,review_date date,created_at timestamptz,sickness_days numeric,turnover numeric,agency_spend numeric,overtime_hours numeric,vacancies numeric,created_by uuid,business_events text[],initiatives text[],business_event_notes text,initiative_notes text,watch_items text[],root_reflection text,confidence_label text);
  insert into organisation_learning_reviews values(gen_random_uuid(),'${org}',current_date,now(),0,null,null,null,5);`);
  await db.exec(await readFile(new URL('../supabase/migrations/20261222190000_business_periods.sql',import.meta.url),'utf8'));
  const read=async(o=org)=>(await db.query('select business_periods($1) as data',[o])).rows[0].data;
@@ -31,6 +31,10 @@ test('isolated business ledger, covered roles, rollback and correction history',
  const correction={...row,amount:2,supersedes:first.rows[0].id,reason:'Final count'};
  await save([correction]);await assert.rejects(save([correction]));
  const changed=await read();assert.equal(changed.rows.length,2);assert.equal(changed.rows.find(r=>!r.replaced_at).amount,2);
+ const settings={review:{business_events:['Peak trading'],initiatives:[],watch_items:['Stress']},context:[{kind:'initiative',title:'Manager training',date:'2024-01-01'}]};
+ await assert.rejects(save([row],org,settings));assert.equal((await read()).context.length,0);
+ await save([{...row,measure:'reported_turnover'}],org,settings);
+ assert.equal((await read()).context.length,2);
  await db.exec("set app.access='revoked'");await assert.rejects(read());await assert.rejects(save([]));
  }finally{await db.close()}
 });

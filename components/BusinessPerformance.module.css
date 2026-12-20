@@ -18,3 +18,5 @@
 .marker {display:block;padding:10px;background:#e5efe8}
 .bar {display:grid;grid-template-columns:180px 1fr 90px;gap:12px;align-items:center;min-width:380px;font-size:14px;padding:6px}
 @media print {.scroll{max-height:none;overflow:visible}.panel table{font-size:10px}.panel td,.panel th{white-space:normal;padding:4px}}
+
+.panel button[aria-pressed=false]{background:#edf2ec;color:#204433}.panel input[type=file]{max-width:100%}.panel label{overflow-wrap:anywhere}.panel .scroll{max-height:26rem;overflow:auto}.panel button{white-space:normal}
