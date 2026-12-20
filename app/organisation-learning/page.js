@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import { readSpreadsheet } from "../../lib/readSpreadsheet.js";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
@@ -580,6 +581,7 @@ export default function OrganisationLearningPage() {
   const [otherWatchConcern, setOtherWatchConcern] = useState("");
 
   const [isDragging, setIsDragging] = useState(false);
+  const [historyUpload, setHistoryUpload] = useState(null);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
   const [spreadsheetFileName, setSpreadsheetFileName] = useState("");
   const [spreadsheetSheetName, setSpreadsheetSheetName] = useState("");
@@ -1384,6 +1386,14 @@ const reflection = useMemo(
      * The workbook is now passed to Root's organisation intelligence engine.
      * The engine inspects every worksheet rather than only the first one.
      */
+    if (!isOnboarding && membership?.organisation_id) {
+      const [headings=[]] = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header:1,range:0,sheetRows:1});
+      if (headings.some(h=>/^period[ _]*(start|end)$/i.test(String(h).trim()))) {
+        setHistoryUpload({file,org:membership.organisation_id});
+        setSpreadsheetMessage("Review the dated rows in Record measurements above before saving.");
+        return;
+      }
+    }
     const intelligence = buildOrganisationIntelligence({
       workbook,
       XLSX,
@@ -2449,6 +2459,7 @@ window.scrollTo({
               <span className="timePill">Estimated time: 2–3 minutes</span>
             </div>
           </header>
+      {!isOnboarding && <BusinessPerformance key={membership?.organisation_id} org={membership?.organisation_id} historyUpload={historyUpload} refresh={previousReview?.id} edit />}
 
           {reviewComplete && (
   <section className="reviewCompleteCard">
@@ -3679,11 +3690,10 @@ window.scrollTo({
                   <div className="cardHeader">
                     <div>
                       <p className="sectionLabel">Business measures</p>
-                      <h2>Current organisation figures</h2>
+                      <h2>Review snapshot</h2>
 
                       <p>
-                        Enter or review the figures available to your
-                        organisation. You do not need to complete every field.
+                        Optional context only. For dated totals, use Record measurements above. These review figures stay separate.
                       </p>
                     </div>
 
@@ -4078,6 +4088,8 @@ const pageStyles = `
   }
 
   .shell {
+    min-width: 0;
+    box-sizing: border-box;
     width: 100%;
     max-width: 1220px;
     padding: 38px;

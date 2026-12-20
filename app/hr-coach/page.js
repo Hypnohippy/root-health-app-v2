@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import OrganisationActionPanel from '../../components/OrganisationActionPanel.js';
 import CorporateOutputActions from '../../components/CorporateOutputActions.js';
 import ActionReviewCard from '../../components/ActionReviewCard.js';
@@ -365,6 +366,7 @@ function RootContextCard({ context }) {
   const [message, setMessage] = useState("");
   const [conversationStarted, setConversationStarted] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [businessRange,setBusinessRange] = useState(null);
   const [hrApiAccess, setHRApiAccess] = useState(null);
 
   const conversationEndRef = useRef(null);
@@ -531,7 +533,7 @@ function RootContextCard({ context }) {
   content: entry.content,
 })),
 
-          organisation_id: hrApiAccess?.organisationId,
+          organisation_id: hrApiAccess?.organisationId, businessRange,
 
           intent:
   event.starterIntent ||
@@ -660,7 +662,7 @@ async function startVoiceConversation() {
           Authorization: `Bearer ${hrApiAccess?.accessToken || ""}`,
         },
         body: JSON.stringify({
-          organisation_id: hrApiAccess?.organisationId,
+          organisation_id: hrApiAccess?.organisationId, businessRange,
         }),
       }
     );
@@ -1007,6 +1009,7 @@ function stopVoiceConversation() {
           <p style={styles.kicker}>Root Workplace</p>
 
           <h1 style={styles.title}>Ask Root</h1>
+      <BusinessPerformance key={hrApiAccess?.organisationId} org={hrApiAccess?.organisationId} onRange={setBusinessRange} />
 
           {loading ? (
             <p style={styles.text}>
