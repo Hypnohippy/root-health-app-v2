@@ -17,8 +17,8 @@ async function authorise(request) {
 }
 const FIELDS = ["sickness_days", "turnover", "agency_spend", "overtime_hours", "vacancies"];
 const cleanText = (value, max = 500) => typeof value === "string" ? value.trim().slice(0, max) : "";
-const cleanArray = (value, limit = 8) => Array.isArray(value)
-  ? value.filter((x) => typeof x === "string").slice(0, limit).map((x) => x.trim().slice(0, 80)).filter(Boolean)
+const cleanArray = (value, limit = 10, length = 80) => Array.isArray(value)
+  ? value.filter((x) => typeof x === "string").slice(0, limit).map((x) => x.trim().slice(0, length)).filter(Boolean)
   : [];
 
 function validateReview(raw,dated=false) {
@@ -34,7 +34,7 @@ function validateReview(raw,dated=false) {
   }
   values.business_events = cleanArray(raw.business_events);
   values.initiatives = cleanArray(raw.initiatives);
-  values.watch_items = cleanArray(raw.watch_items, 10);
+  values.watch_items = cleanArray(raw.watch_items, 21, 127);
   values.business_event_notes = cleanText(raw.business_event_notes);
   values.initiative_notes = cleanText(raw.initiative_notes);
   const hasData = FIELDS.some((field) => values[field] != null) ||

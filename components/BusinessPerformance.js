@@ -208,8 +208,8 @@ function Comparison({data,onRange}){
     </div>
     {!result?<p>Choose two ordered, non-overlapping periods.</p>:<>
       <p>{marker&&typeof span==="string"?"Whole months only. A partial milestone month is omitted. ":""}{dates(pair[0])} ({result.before.length} days) compared with {dates(pair[1])} ({result.after.length} days).</p>
-      <div className={css.grid}>{keys.map(k=><button type="button" aria-pressed={k===selected} key={k} onClick={()=>pick(k)}>{label(k)}<br/>{fmt(result.after.items[k].value,k)} · {result.after.items[k].complete?"Later period":result.after.items[k].value==null?"Missing":"Partial / earlier"}</button>)}</div>
-      <p aria-live="polite">{interpret(result,selected)}</p>
+      <div className={css.cards}>{keys.map(k=><button type="button" aria-pressed={k===selected} key={k} onClick={()=>pick(k)}><span>{label(k)}</span><strong>{fmt(result.after.items[k].value,k)}</strong><span>{result.after.items[k].complete?"Later period":result.after.items[k].value==null?"Missing":"Partial / earlier"}</span></button>)}</div>
+      <p className={css.reading} aria-live="polite">{interpret(result,selected)}</p>
       <Trend data={data} markers={markers} selected={selected}/>
       <div className={css.scroll} tabIndex={0} aria-label="Scrollable business comparison"><table><thead><tr><th>Measure</th><th>Latest recorded · all dates</th><th>Earlier</th><th>Later</th><th>Observed change</th><th>Per 100 staff / 30 days</th></tr></thead>
       <tbody>{[...keys,"turnover"].map(k=>{
@@ -238,7 +238,7 @@ export function Connections(){
     <p>This example resets when you leave. No external system is contacted.</p></>:<><h2>No live connections enabled</h2><p>Combine exports from your HR or payroll software with manual updates below. Only upload aggregate organisation figures.</p></>}
   </>
 }
-export default function BusinessPerformance({org,onRange,refresh,full=false}){
+export default function BusinessPerformance({org,onRange,refresh,full=false,executive=false}){
   const [loaded,setData]=useState(null),[message,report]=useState("");
   const data=loaded?.org===org?loaded:null;
   const pref="root.performance.range."+(fictional?"demo":org);
@@ -259,6 +259,12 @@ export default function BusinessPerformance({org,onRange,refresh,full=false}){
     return <aside className={css.panel}><a href="/business-performance"><strong>Business Performance &amp; Impact →</strong></a>
     {message&&<p>{message}</p>}
     {result&&<p>Three full months either side of {milestone?.title||"Root adoption"} · {milestone?.date||data.adoption}. {interpret(result,"sickness_days")}</p>}
+    {executive&&data?.context?.length>0&&<details>
+      <summary>Organisation Learning · events and initiatives</summary>
+      <p>Manual entries use review dates. Imported dates may describe earlier events. Choose a milestone in Business Performance to compare recorded periods. Only a separately recorded intervention with a target and delivery date can support an outcome review.</p>
+      {data.context.filter(x=>validDate(x?.date)&&typeof x.title==="string").sort((a,b)=>b.date.localeCompare(a.date)).map((x,i)=><p key={i}>{x.date} · {x.kind} · {x.title}</p>)}
+      <p>Timing alone does not establish cause.</p>
+    </details>}
     {onRange&&<small>Ask Root uses your last comparison in this tab.</small>}</aside>
   }
   return <section className={css.panel}>

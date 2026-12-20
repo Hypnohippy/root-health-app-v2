@@ -40,7 +40,7 @@ function authFixture({ grant = { id: "grant-1", user_id: "user-1", consultant_la
     wellbeing_assessments: { data: Array.from({ length: fictionalBaselineCount }, (_, index) => ({ organisation_id: "fictional-org-1", profile_key: `fictional-${index + 1}`, assessment_type: "baseline" })), error: null },
   };
   const admin = { from(table) { return query(data[table]); } };
-  return { authClientFactory, adminClientFactory: async () => admin };
+  return { authClientFactory, adminClientFactory: async () => admin, now: new Date('2026-11-17T12:00:00Z') };
 }
 
 const request = (authorization = "Bearer valid-session") => new Request("https://preview.example/introducer", { headers: { authorization } });
@@ -330,7 +330,7 @@ test("introducer landing is a branded gateway and experience chooser refreshes g
 });
 
 test("login next destination is exact and route never accepts an arbitrary redirect", async () => {
-  const login = await readFile(new URL("../app/login/page.js", import.meta.url), "utf8");
+  const login = await readFile(new URL("../components/RootLoginClient.js", import.meta.url), "utf8");
   assert.match(login, /get\("next"\) === "\/introducer"/);
   assert.doesNotMatch(login, /location\.href\s*=\s*new URLSearchParams\(window\.location\.search\)\.get/);
 });
@@ -384,7 +384,10 @@ test("Voice Coach remains grant-scoped and provider-backed AI is not exposed by 
   assert.match(coach, /termination_controls_pending/);
   assert.match(coach, /Ask Root Health to authorise it/);
   assert.match(restricted, /"\/api\/root-coach"/);
-  assert.match(restricted, /"\/api\/playbook-review"/);
+  const review = await readFile(new URL("../app/api/playbook-review/route.js", import.meta.url), "utf8");
+  assert.match(review, /await beginIntroducerPlaybookAi/);
+  assert.match(review, /Introducer identity does not match Playbook owner/);
+  assert.match(review, /await finishIntroducerPlaybookAi/);
 });
 
 test("demo migration applies with RLS and grants only the server role", async () => {

@@ -3,6 +3,7 @@ import BusinessPerformance from "../../components/BusinessPerformance";
 import { useMemo, useState } from "react";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
+import { optionalMeasures } from "../../lib/checkInPriorities";
 import { evaluateInterventionOutcome, outcomeContract } from "../../lib/organisationInterventionOutcomes";
 
 const scenarios=[
@@ -12,13 +13,13 @@ const scenarios=[
   {id:"small",label:"Insufficient evidence",before:6.2,after:4.8,count:3},
 ];
 const labels={encouraging_improvement:"Encouraging improvement",no_clear_improvement:"No clear improvement",deterioration_observed:"Deterioration observed",inconclusive:"Inconclusive"};
-function syntheticEvidence(scenario){
+function syntheticEvidence(scenario,target){
   const members=Array.from({length:scenario.count},(_,i)=>`fictional-person-${i}`);
   const assessments=members.flatMap(profile_key=>[
-    {profile_key,created_at:"2026-03-08T10:00:00Z",recovery_score:scenario.before},
-    {profile_key,created_at:"2026-04-09T10:00:00Z",recovery_score:scenario.after},
+    {profile_key,created_at:"2026-03-08T10:00:00Z",recovery_score:scenario.before,optional_scores:{[target]:Math.round(scenario.before)}},
+    {profile_key,created_at:"2026-04-09T10:00:00Z",recovery_score:scenario.after,optional_scores:{[target]:Math.round(scenario.after)}},
   ]);
-  const action={id:"fictional-workshop",type:"intervention",title:"Recovery & Resilience Workshop",status:"in_review",start_date:"2026-02-28",completed_date:"2026-03-15",review_date:"2026-04-15",success_measure:outcomeContract("recovery_score"),created_at:"2026-02-25T10:00:00Z"};
+  const action={id:"fictional-workshop",type:"intervention",title:"Recovery & Resilience Workshop",status:"in_review",start_date:"2026-02-28",completed_date:"2026-03-15",review_date:"2026-04-15",success_measure:outcomeContract(target),created_at:"2026-02-25T10:00:00Z"};
   return evaluateInterventionOutcome({action,assessments,memberProfileKeys:members,now:new Date("2026-05-01T00:00:00Z")});
 }
 export default function DemoInterventionReviewPage(){
@@ -43,7 +44,8 @@ export default function DemoInterventionReviewPage(){
  const feedbackRate=!feedbackError&&attendanceNumber>0?Math.round(totalFeedback/attendanceNumber*100):null;
  const updateFeedback=(key,value)=>setFeedback(previous=>({...previous,[key]:value}));
  const scenario=scenarios.find(item=>item.id===selected)||scenarios[0];
- const result=useMemo(()=>syntheticEvidence(scenario),[scenario]);
+ const [target,setTarget]=useState("recovery_score");
+ const result=useMemo(()=>syntheticEvidence(scenario,target),[scenario,target]);
  const displayed=deliveryStatus==="not_delivered"?{...result,status:"inconclusive",count:null,
    summary:"No session was delivered, so Root cannot score an intervention outcome."}:result;
  return <RootAtmosphere type="coach"><Nav/><main className="shell">
@@ -68,7 +70,11 @@ export default function DemoInterventionReviewPage(){
    <p className="muted">Preview: {deliveryStatus.replaceAll("_"," ")} {format==="online"?"online":"in person"} by {provider==="company"?"the company":"an external presenter"}{deliveryStatus!=="not_delivered"?` · ${attendance||"0"} fictional attendees · ${coverage.replaceAll("_"," ")} material coverage`:""}. Refresh restores this illustrative form.</p>
   </section>
   <section className="card"><h2>Recovery & Resilience Workshop</h2>
-   <p className="muted">Primary outcome registered before delivery: recovery difficulty. Fictional workshop completed 15 March 2026; review 15 April 2026.</p>
+   <label className="scenario">Fictional primary outcome<select value={target} onChange={event=>setTarget(event.target.value)}>
+    <option value="recovery_score">Recovery difficulty</option>
+    {optionalMeasures.map(m=><option key={m.key} value={m.key}>{m.label}</option>)}
+   </select></label>
+   <p className="muted">Primary outcome registered before delivery: {result.targetLabel}. Fictional workshop completed 15 March 2026; review 15 April 2026.</p>
    <label className="scenario">Try a fictional evidence scenario<select value={selected} onChange={event=>setSelected(event.target.value)}>{scenarios.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
    <div className="status">{labels[displayed.status]}</div>
    {displayed.count!==null?<div className="metrics"><div><small>Before</small><strong>{displayed.before}/10</strong></div><div><small>After</small><strong>{displayed.after}/10</strong></div><div><small>Change</small><strong>{displayed.change>0?"+":""}{displayed.change}</strong></div><div><small>Paired responses</small><strong>{displayed.count}</strong></div></div>:null}

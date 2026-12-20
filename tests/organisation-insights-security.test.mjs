@@ -19,6 +19,7 @@ function makeAdmin({ user = { id: "user-1" }, authError = null, memberships = []
       const builder = {
         select(value) { query.selected = value; return this; },
         eq(column, value) { query.filters.push([column, value]); return this; },
+        or(filter) { query.filters.push(["visibility", filter]); return this; },
         in(column, value) { query.filters.push([column, value]); return this; },
         limit() { return this; },
         order() { return this; },
@@ -172,7 +173,10 @@ test("introducer HR access is sourced from the verified demo grant and uses fict
   assert.equal(snapshotContext.unitCount, 2);
   assert.equal(userClientCreated, false);
   assert.equal(workforceRpcCalled, false);
-  assert.equal(payload.members.length, 7);
+  assert.equal(payload.members.filter(m=>m.role==="employee").length, 7);
+  assert.equal(payload.members.length, 8);
+  assert.equal(payload.members[0].id,"fictional-admin:grant-1");
+  assert.ok(calls.find(c=>c.table==="organisation_learning_reviews").filters.some(([k,v])=>k==="visibility" && v==="created_by.is.null,created_by.eq.user-1"));
   assert.equal("email" in payload.members[0], false);
   assert.equal("user_id" in payload.members[0], false);
   assert.equal("profile_key" in payload.members[0], false);

@@ -1,4 +1,5 @@
 "use client";
+import {optionalMeasures,optionalScore} from "../../lib/checkInPriorities";
 
 import { useEffect, useMemo, useState } from "react";
 import Nav from "../../components/Nav";
@@ -412,6 +413,14 @@ const wellbeingProgress = useMemo(() => {
   assessments={assessments}
   progress={wellbeingProgress}
 />
+{assessments.some(row=>row.optional_scores) && <details style={{padding:16}}>
+  <summary>Work and daily life history</summary>
+  {[...assessments].reverse().filter(row=>row.optional_scores).map(row=><div key={row.id||row.created_at}>
+    <strong>{new Date(row.created_at).toLocaleDateString("en-GB")}</strong>
+    {optionalMeasures.filter(m=>Object.hasOwn(row.optional_scores,m.key)).map(m=>
+      <div key={m.key}>{m.question} · {optionalScore(row,m.key)??"Not applicable"}</div>)}
+  </div>)}
+</details>}
           </div>
 
           <div style={styles.timelinePanel}>

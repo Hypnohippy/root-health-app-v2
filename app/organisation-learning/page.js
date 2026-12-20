@@ -17,18 +17,7 @@ import {
 } from "../../lib/rootIdentity";
 
 import {BUSINESS_EVENT_OPTIONS,INITIATIVE_OPTIONS} from "../../lib/learningColumns";
-const WATCH_OPTIONS = [
-  "Stress",
-  "Burnout",
-  "Recovery",
-  "Sleep",
-  "Retention",
-  "Sickness absence",
-  "Productivity",
-  "Customer satisfaction",
-  "Agency spend",
-  "Manager confidence",
-];
+import {WATCH_PRIORITIES as WATCH_OPTIONS} from "../../lib/rootOrganisationPriorities";
 
 const EMPTY_MEASURES = {
   departures:"",headcount:"",
@@ -551,6 +540,7 @@ export default function OrganisationLearningPage() {
   const [initiativeNotes, setInitiativeNotes] = useState("");
 
   const [selectedWatchItems, setSelectedWatchItems] = useState([]);
+  const [otherWatchConcern,setOtherWatchConcern]=useState("");
 
   const [isDragging, setIsDragging] = useState(false);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
@@ -621,6 +611,7 @@ export default function OrganisationLearningPage() {
       setDemoPreviousMeasures(recordedFictionalMeasures);
       setMeasures(EMPTY_MEASURES);
       setSelectedWatchItems(Array.isArray(reviews[0]?.watch_items) ? reviews[0].watch_items : []);
+      setOtherWatchConcern((reviews[0]?.watch_items||[]).find(x=>x.startsWith("Other: "))?.slice(7)||"");
       setLoading(false);
       return;
     } catch (error) {
@@ -2314,11 +2305,15 @@ if (secureSetupToken) {
       return;
     }
 
+    if(otherWatchConcern.trim() && otherWatchConcern.trim().length<4){
+      setErrorMessage("Enter at least four characters for the other concern or clear it.");return;
+    }
     const hasAnyMeasure = ledger.file || Object.values(measures).some(
       (value) => value !== ""
     );
 
     const hasContext =
+      Boolean(previousReview?.watch_items?.length) ||
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
       selectedWatchItems.length > 0 ||
@@ -3856,8 +3851,7 @@ window.scrollTo({
                 <h2>What support or changes have been introduced?</h2>
 
                 <p className="cardIntro">
-                  Root will remember when initiatives began and observe what
-                  happened during the same period.
+                  Selections use the review date. Import dated initiatives for earlier starts. Record delivery and a target in Intervention Review to evaluate an outcome.
                 </p>
 
                 <div className="choiceGrid">
@@ -3903,8 +3897,7 @@ window.scrollTo({
                 <h2>What would you like Root to watch?</h2>
 
                 <p className="cardIntro">
-                  Root will look for meaningful relationships over time and
-                  report them using an appropriate level of confidence.
+                  Root reviews available measures when you open a report. Where evidence is missing, a priority remains a question to investigate.
                 </p>
 
                 <div className="watchGrid">
@@ -3933,6 +3926,26 @@ window.scrollTo({
                     );
                   })}
                 </div>
+
+                <label style={{display:"grid",gap:8,marginTop:16,fontWeight:700}}>
+                  Other workplace concern (optional)
+                  <input type="text" maxLength={120} value={otherWatchConcern}
+                    onChange={(event)=>{
+                      const value=event.target.value.replace(/[\r\n\t]+/g," ").slice(0,120);
+                      setOtherWatchConcern(value);
+                      setSelectedWatchItems(current=>{
+                        const other=current.filter(item=>!item.startsWith("Other: "));
+                        return value.trim().length>=4?[...other,"Other: "+value.trim()]:other;
+                      });
+                    }}
+                    placeholder="Describe an issue that is not listed"
+                    style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1px solid #b6c5b7"}}
+                  />
+                  <span style={{fontWeight:400,fontSize:13,lineHeight:1.55}}>
+                    General organisational context only. Avoid names, individual cases or private health details.
+                    Root treats this as HR-reported, not something detected from employee scores.
+                  </span>
+                </label>
 
                 <p className="evidenceNote">
                   Root reports observed relationships and direction. It does

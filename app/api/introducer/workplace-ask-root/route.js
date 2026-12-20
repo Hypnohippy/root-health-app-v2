@@ -33,6 +33,8 @@ function approvedEvidence(snapshot, organisationName) {
       participationRate: participation.participationRate ?? null,
     },
     metrics,
+    optionalDifficulties:snapshot.baselineSuppressed?[]:snapshot.optionalResults||[],
+    interpretation:"Self-reported difficulty only. Never infer incidents, business output, customer satisfaction or causation.",
     watchArea: snapshot?.outcomeSuppressed ? null : snapshot?.watchArea ?? null,
     recommendedFocus: snapshot?.recommendedFocus ?? null,
     confidenceLabel: snapshot?.confidenceLabel ?? null,
