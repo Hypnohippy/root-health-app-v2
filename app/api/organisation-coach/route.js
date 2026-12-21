@@ -1,4 +1,4 @@
-import {coachPeriods} from "../../../lib/businessSource.js";
+import {coachBusiness} from "../../../lib/businessSource.js";
 import { buildHROrganisationPrompt } from "../../../lib/hrOrganisationPrompt.js";
 import { createDraftOrigin } from '../../../lib/corporateDocumentDraft.js';
 import { createCorporateDocumentHandoff } from '../../../lib/corporateDocumentServer.js';
@@ -562,7 +562,7 @@ export async function POST(request) {
       mindEntries,
       journalEntries,
       voiceSessions,
-      organisationReviews,
+      organisationReviews: rawReviews,
     } = await loadAuthorisedHRCoachEvidence({
       supabase: evidenceClient,
       organisationId: authorised.organisationId,
@@ -617,6 +617,7 @@ export async function POST(request) {
     const voiceSummary =
   "Private voice narrative is excluded from organisational model inputs.";
 
+   const {organisationReviews,text:periodText}=await coachBusiness(authorised.supabase,authorised.organisationId,body.businessRange,rawReviews);
    const organisationLearningSummary =
   summariseOrganisationReviews(
     organisationReviews
@@ -660,7 +661,7 @@ const organisationContext = JSON.stringify({ workforce: organisation.workforceCo
     const messages = [
       {
         role: "system",
-        content: systemPrompt + await coachPeriods(authorised.supabase,authorised.organisationId,body.businessRange),
+        content: systemPrompt + periodText,
       },
       ...normaliseConversation(conversation),
       {

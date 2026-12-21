@@ -184,7 +184,7 @@ setOptional({});
 setContribution(null);
 // Offer a single optional practical-application reflection only after a normal
 // workplace check-in was successfully saved, never during onboarding/baseline.
-if(activeExperience==="workplace" && assessmentType==="checkin" && organisationId){
+if(workplace && assessmentType==="checkin" && organisationId){
   try{
     const {data:candidate,error:reflectionError}=await supabase.rpc("intervention_reflection_candidate",{
       p_organisation_id:organisationId,

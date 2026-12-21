@@ -30,11 +30,9 @@ export async function GET(request) {
     const activityPeople = distinctReportingParticipants([...evidence.mindEntries, ...evidence.journalEntries, ...evidence.voiceSessions]);
     const protectedEvidence = protectReportingActivity(evidence, 5);
     // Use the requesting administrator's scoped RPC, never a privileged reporting client.
-    const selected=evidence.organisationReviews?.[0]?.watch_items;
-    if(Array.isArray(selected)&&selected.some(x=>["Retention","Agency spend","Sickness absence"].includes(x))){
-      const result=await access.supabase.rpc("business_periods",{org:access.organisationId});
-      if(!result.error)protectedEvidence.periods=result.data;
-    }
+    const result=await access.supabase.rpc("business_periods",{org:access.organisationId});
+    if(result.error)throw Error("Business periods unavailable");
+    protectedEvidence.periods=result.data;
     const snapshot = buildOrganisationSnapshot(protectedEvidence);
     const sourceOrganisation = evidence.organisation;
     const mode = new URL(request.url).searchParams.get("mode");
