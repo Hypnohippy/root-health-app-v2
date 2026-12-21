@@ -4491,7 +4491,7 @@ We look forward to welcoming you.
           ) : (
             <>
             <OrganisationPriorityPanel priorities={snapshot.priorityFocus || []} />
-            {organisationLearning?.latestReview ? (
+            {organisationLearning?.latestReview || organisationLearning?.measures?.some(m=>m.current!=null) ? (
   <section
   id="organisation-intelligence"
   style={styles.participantsCard}
@@ -4546,15 +4546,10 @@ We look forward to welcoming you.
           </strong>
 
           <div style={styles.participantDescription}>
-            {measure.previous === null
-              ? "First organisation review — baseline business measure"
-              : measure.direction === "stable"
-              ? "No change since the previous review"
-              : `${
-                  measure.direction === "improving"
-                    ? "Improving"
-                    : "Worsening"
-                } since the previous review`}
+            {measure.current == null ? "No complete value available"
+              : measure.previous == null ? "No comparable earlier figure"
+              : measure.change === 0 ? "No recorded change"
+              : measure.change > 0 ? "Recorded figure increased" : "Recorded figure decreased"}
           </div>
         </div>
       ))}

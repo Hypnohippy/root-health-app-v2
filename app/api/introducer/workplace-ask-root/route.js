@@ -23,6 +23,7 @@ function approvedEvidence(snapshot, organisationName) {
   return {
     employer: String(organisationName || "Fictional employer").slice(0, 90),
     isFictionalDemo: true,
+    observationPriorities:(snapshot.priorityFocus||[]).map(({label,availability,detail})=>({label,availability,detail})),
     privacyMinimum: snapshot?.privacyMinimum ?? 5,
     baselineSuppressed: snapshot?.baselineSuppressed !== false,
     outcomeSuppressed: snapshot?.outcomeSuppressed !== false,

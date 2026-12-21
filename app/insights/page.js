@@ -1,4 +1,5 @@
 "use client";
+import CheckInArchive from "../../components/CheckInArchive";
 import {optionalMeasures,optionalScore} from "../../lib/checkInPriorities";
 
 import { useEffect, useMemo, useState } from "react";
@@ -45,6 +46,7 @@ export default function InsightsPage() {
   const [mindEntries, setMindEntries] = useState([]);
   const [journalEntries, setJournalEntries] = useState([]);
   const [measurements, setMeasurements] = useState([]);
+  const [archiveIdentity,setArchiveIdentity]=useState(null);
   const [assessments, setAssessments] = useState([]);
   const [journey, setJourney] = useState(null);
   const [measuredIntervention, setMeasuredIntervention] = useState(null);
@@ -76,6 +78,7 @@ export default function InsightsPage() {
   }
 
   const projection = result.projections.insights;
+  setArchiveIdentity(projection.identity);
   const receipts = loadPersonalPresentationReceipts(projection.identity.profileKey);
   const presentationResult = selectPersonalPresentation({
     candidates: projection.presentationCandidates,
@@ -413,6 +416,7 @@ const wellbeingProgress = useMemo(() => {
   assessments={assessments}
   progress={wellbeingProgress}
 />
+{archiveIdentity&&<CheckInArchive key={archiveIdentity.profileKey} identity={archiveIdentity}/>}
 {assessments.some(row=>row.optional_scores) && <details style={{padding:16}}>
   <summary>Work and daily life history</summary>
   {[...assessments].reverse().filter(row=>row.optional_scores).map(row=><div key={row.id||row.created_at}>

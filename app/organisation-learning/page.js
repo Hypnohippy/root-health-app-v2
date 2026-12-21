@@ -2551,10 +2551,7 @@ window.scrollTo({
     </h2>
 
     <p className="reviewCompleteText">
-      Root will now compare today's evidence with future reviews,
-      look for relationships with anonymous workforce wellbeing,
-      strengthen confidence as more evidence is collected and
-      automatically update Organisation Insights as new evidence develops.
+      When you open Organisation Insights, Root compares available evidence with earlier reviews. Trends alongside anonymous workforce wellbeing do not establish cause.
     </p>
 
     <div className="reviewChecklist">

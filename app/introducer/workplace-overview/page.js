@@ -420,6 +420,7 @@ export default function IntroducerWorkplaceOverview() {
                     ))}
                   </div>
                   <form onSubmit={askRoot} style={styles.askForm}>
+                    <p>This fictional demonstration supports typed questions. Employer Voice is available in the live Workplace experience.</p>
                     <label htmlFor="workplace-ask-root">Your question</label>
                     <textarea id="workplace-ask-root" value={question} onChange={(e) => setQuestion(e.target.value)}
                       maxLength={1000} rows={3} style={styles.askInput} disabled={asking}

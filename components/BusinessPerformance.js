@@ -239,6 +239,7 @@ export function Connections(){
   </>
 }
 export default function BusinessPerformance({org,onRange,refresh,full=false,executive=false}){
+  const [choice,choose]=useState(""),[metric,selectMetric]=useState("sickness_days");
   const [loaded,setData]=useState(null),[message,report]=useState("");
   const data=loaded?.org===org?loaded:null;
   const pref="root.performance.range."+(fictional?"demo":org);
@@ -253,12 +254,27 @@ export default function BusinessPerformance({org,onRange,refresh,full=false,exec
   const remember=useCallback(range=>{try{if(range)sessionStorage.setItem(pref,JSON.stringify(range));else sessionStorage.removeItem(pref)}catch{}},[pref]);
   if(!org)return null;
   if(!full){
-    const milestone=data?.events.find(e=>validDate(e.date)&&e.date<=today());
-    const pair=milestone?around(milestone.date,"3m"):data?.adoption?around(data.adoption,"3m"):null;
+    const options=[
+      ...(data?.events||[]).filter(e=>!e.status||["delivered","partially_delivered"].includes(e.status)).map(e=>({...e,kind:"Intervention"})),
+      ...(data?.context||[]).filter(e=>e.kind==="initiative"),
+      ...(data?.adoption?[{kind:"Adoption",title:"Root",date:data.adoption}]:[])
+    ].filter(e=>validDate(e.date)&&e.date<=today());
+    const identify=e=>JSON.stringify([e.kind,e.date,e.title]);
+    const milestone=options.find(e=>identify(e)===choice);
+    const pair=milestone?around(milestone.date,"3m"):null;
     const result=pair&&performance(data,...pair);
     return <aside className={css.panel}><a href="/business-performance"><strong>Business Performance &amp; Impact →</strong></a>
     {message&&<p>{message}</p>}
-    {result&&<p>Three full months either side of {milestone?.title||"Root adoption"} · {milestone?.date||data.adoption}. {interpret(result,"sickness_days")}</p>}
+    {options.length>0&&<details><summary>Compare a delivery, initiative or Root adoption</summary>
+      <label>Milestone <select value={milestone?choice:""} onChange={e=>choose(e.target.value)}>
+        <option value="">Select a dated milestone</option>
+        {options.map((e,i)=><option key={i} value={identify(e)}>{e.kind} · {e.date} · {e.title}</option>)}
+      </select></label>
+      <label>Measure <select value={metric} onChange={e=>selectMetric(e.target.value)}>
+        {[...keys,"turnover"].map(k=><option key={k} value={k}>{label(k)}</option>)}
+      </select></label>
+      {result&&<p>{dates(pair[0])} compared with {dates(pair[1])}. {interpret(result,metric)} Initiative dates may reflect when they were recorded. Timing alone does not establish cause.</p>}
+    </details>}
     {executive&&data?.context?.length>0&&<details>
       <summary>Organisation Learning · events and initiatives</summary>
       <p>Manual entries use review dates. Imported dates may describe earlier events. Choose a milestone in Business Performance to compare recorded periods. Only a separately recorded intervention with a target and delivery date can support an outcome review.</p>

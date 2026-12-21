@@ -21,6 +21,7 @@ function makeAdmin({ user = { id: "user-1" }, authError = null, memberships = []
         eq(column, value) { query.filters.push([column, value]); return this; },
         or(filter) { query.filters.push(["visibility", filter]); return this; },
         in(column, value) { query.filters.push([column, value]); return this; },
+        gt(column,value) { query.filters.push([column,value]); return this; },
         limit() { return this; },
         order() { return this; },
         maybeSingle() { query.single = true; return this; },
