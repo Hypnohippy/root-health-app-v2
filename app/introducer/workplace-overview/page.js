@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import BusinessPerformance from "../../../components/BusinessPerformance";
+import WorkplaceAnswer from "../../../components/WorkplaceAnswer";
+import {priorTurns,outputKind} from "../../../lib/workplaceQuestions";
 import DemoEmployerVoice from "../../../components/DemoEmployerVoice";
 import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
@@ -197,12 +199,13 @@ export default function IntroducerWorkplaceOverview() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
         cache: "no-store",
-        body: JSON.stringify({ question: clean, businessRange, history: conversation.slice(-6) }),
+        body: JSON.stringify({ question: clean, businessRange, history: priorTurns(conversation) }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.answer) throw new Error(result?.error || "Ask Root couldn't answer that question.");
-      setConversation((previous) => [...previous, { role: "user", content: clean }, { role: "assistant", content: result.answer }].slice(-12));
+      setConversation((previous) => [...previous, { role: "user", content: clean }, { role: "assistant", content: result.answer, kind:outputKind(clean,previous.at(-1)?.kind), responseId:crypto.randomUUID() }].slice(-12));
       setQuestion("");
+      requestAnimationFrame(()=>{const box=document.getElementById("ask-dialogue");if(box?.lastElementChild)box.scrollTop=box.lastElementChild.offsetTop;});
     } catch (error) {
       setAskError(error?.message || "Ask Root is temporarily unavailable.");
     } finally {
@@ -414,15 +417,21 @@ export default function IntroducerWorkplaceOverview() {
               {section === "ask-root" && (
                 <div style={styles.askPanel}>
                   <h2 style={styles.smallTitle}>Ask Root</h2>
-                  <div aria-live="polite" style={styles.dialogue}>
+                  <div aria-live="polite" style={styles.dialogue} id="ask-dialogue">
                     {conversation.length === 0 ? <p>Try asking: “What does our stress trend show, and what should HR consider next?”</p>
                     : conversation.map((turn, index) => (
                       <div key={index} style={{ ...styles.bubble, ...(turn.role === "assistant" ? styles.rootBubble : {}) }}>
                         <strong>{turn.role === "user" ? "You" : "Root"}</strong>
-                        <p style={{whiteSpace: "pre-wrap", lineHeight: 1.65}}>{turn.content}</p>
+                        {turn.role==="assistant"&&!turn.voiceSessionId?<WorkplaceAnswer content={turn.content}/>:<p style={{whiteSpace: "pre-wrap", lineHeight: 1.65}}>{turn.content}</p>}
                       </div>
                     ))}
                   </div>
+                  <IntroducerWorkplaceActions
+                    responseId={conversation.at(-1)?.responseId} kind={conversation.at(-1)?.kind}
+                    onRefine={()=>prepareQuestion("Refine the previous response by ")}
+                    answer={conversation[conversation.length-1]?.role==="assistant" ? conversation[conversation.length-1].content : ""}
+                    question={conversation[conversation.length-2]?.content || ""}
+                  />
                   <div style={styles.tabs}>
                     {[
                       ["💬 Question Root’s findings","Which findings are strongest, and what evidence might challenge them?"],
@@ -442,10 +451,6 @@ export default function IntroducerWorkplaceOverview() {
                       {asking ? "Root is reviewing the evidence…" : "Ask Root"}
                     </button>
                   </form>
-                  <IntroducerWorkplaceActions
-                    answer={conversation[conversation.length-1]?.role==="assistant" ? conversation[conversation.length-1].content : ""}
-                    question={conversation[conversation.length-2]?.content || ""}
-                  />
                   {askError && <p role="alert" style={styles.error}>{askError}</p>}
                   <p style={styles.footer}>AI-generated illustrations, not clinical advice or proof of causation. Privacy thresholds and limits remain enforced.</p>
                 </div>
@@ -476,8 +481,8 @@ const styles = {
   cta: { display: "inline-block", marginTop: 24, padding: "14px 22px", background: "#243d2b", color: "white", fontWeight: 700, textDecoration: "none", borderRadius: 40 },
   footer: { padding: "12px 8px", fontSize: 13, lineHeight: 1.7, color: "#394d3e" },
   askPanel: { padding: 24, marginTop: 22, borderRadius: 22, background: "rgba(246,250,242,.85)", border: "1px solid rgba(58,85,58,.15)" },
-  dialogue: { display: "grid", gap: 12, margin: "20px 0", maxHeight: 540, overflowY: "auto" },
-  bubble: { padding: "14px 18px", background: "#ffffff", borderRadius: 18, border: "1px solid rgba(58,85,58,.13)" },
+  dialogue: { position:"relative", gridTemplateColumns:"minmax(0,1fr)", display: "grid", gap: 12, margin: "20px 0", maxHeight: 540, overflowY: "auto" },
+  bubble: { minWidth:0, padding: "14px 18px", background: "#ffffff", borderRadius: 18, border: "1px solid rgba(58,85,58,.13)" },
   rootBubble: { background: "#eaf0e8" },
   askForm: { display: "grid", gap: 10 },
   askInput: { font: "inherit", padding: 14, borderRadius: 14, border: "1px solid #aeb8a9", color: "#25251e", background: "#fff", minWidth: 0 },
