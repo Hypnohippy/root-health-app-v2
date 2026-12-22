@@ -1,4 +1,6 @@
 "use client";
+import WorkplaceAnswer from './WorkplaceAnswer';
+import {draftLabels,draftTitles} from '../lib/workplaceQuestions';
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 const styles={
@@ -16,7 +18,7 @@ function defaultAction(answer,question){
     expected_outcome:"A considered HR decision and an agreed next step.",success_measure:"Review progress in the next anonymous workforce assessment.",
     owner:"HR / People Team",review_date:"",source_question:question.slice(0,1000)};
 }
-export default function IntroducerWorkplaceActions({answer,question}){
+export default function IntroducerWorkplaceActions({answer,question,kind,responseId,onRefine}){
   const [mode,setMode]=useState("list");
   const [draft,setDraft]=useState(()=>defaultAction(answer||"",question||""));
   const [documentTitle,setDocumentTitle]=useState("Root Workplace evidence and next steps");
@@ -30,8 +32,9 @@ export default function IntroducerWorkplaceActions({answer,question}){
   const [saved,setSaved]=useState(false);
   const [lastSavedTitle,setLastSavedTitle]=useState("");
   useEffect(()=>{
+    setDocumentTitle(draftTitles[kind]||'Root Workplace evidence and next steps');
     setDraft(defaultAction(answer||"",question||""));setDocumentBody(answer||"");setSaved(false);setMode(answer?"":"list");setConfirmed(false);
-  },[answer,question]);
+  },[answer,question,responseId,kind]);
   async function authorisedCall(method,body){
     const session=(await supabase.auth.getSession()).data.session;
     if(!session?.access_token)throw new Error("Please sign in again.");
@@ -109,12 +112,13 @@ export default function IntroducerWorkplaceActions({answer,question}){
   </label>;
   const active=actions.filter(a=>!filter||a.status===filter);
   return <section style={styles.panel} aria-label="Root workplace output actions">
-    <h3>Continue from Root's recommendation</h3>
+    <h3>Continue with this response</h3>
     <p style={styles.note}>These actions demonstrate the same next steps as Workplace, using fictional records only. Review before saving or exporting; AI prose is not proof of cause or outcome.</p>
     <div style={styles.controls}>
-      <button style={styles.button} type="button" onClick={()=>{setMode("action");setConfirmed(false);setNotice("");}} disabled={!answer||saved}>{saved?"Action saved":"Save as Action / Initiative"}</button>
+      <button style={styles.button} type="button" onClick={()=>{setMode("action");setConfirmed(false);setNotice("");}} disabled={!answer||saved}>{saved?"Action saved":kind==="action"?"Accept and save as Action / Initiative":"Save as Action / Initiative"}</button>
       <button style={styles.button} type="button" onClick={()=>{setMode("pdf");setConfirmed(false);setNotice("");}}>Protected evidence PDF</button>
-      <button style={styles.button} type="button" onClick={()=>{setMode("draft");setConfirmed(false);setNotice("");}}>Create Document Draft</button>
+      <button style={{...styles.button,...(kind&&kind!=="action"?{order:-1,background:"#243d2b",color:"white"}:{})}} type="button" onClick={()=>{setMode("draft");setConfirmed(false);setNotice("");}}>{draftLabels[kind]||"Create Document Draft"}</button>
+      {answer&&responseId&&<button style={styles.button} type="button" onClick={onRefine}>Refine response</button>}
       <button style={styles.button} type="button" onClick={loadActions} disabled={busy}>Current Actions &amp; Initiatives ({actions.length})</button>
     </div>
     {mode==="action"&&<div>
@@ -140,7 +144,7 @@ export default function IntroducerWorkplaceActions({answer,question}){
       <p style={styles.note}>Editable narrative is not validated evidence. The exported PDF labels it as unverified, and adds a separately generated protected aggregate appendix. Check names and unsupported claims before sharing.</p>
       <label style={styles.field}>Document title<input style={styles.input} value={documentTitle} maxLength={160} onChange={e=>{setDocumentTitle(e.target.value);setConfirmed(false);}}/></label>
       <label style={styles.field}>Editable draft<textarea style={styles.input} rows={10} value={documentBody} maxLength={8000} onChange={e=>{setDocumentBody(e.target.value);setConfirmed(false);}}/></label>
-      <details><summary>Preview document wording</summary><pre style={styles.preview}>{documentBody}</pre></details>
+      <details><summary>Preview document wording</summary><WorkplaceAnswer content={documentBody}/></details>
     </div>}
     {["action","pdf","draft"].includes(mode)&&<>
       <label style={styles.field}><span><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I have reviewed the fictional output and its evidence limitations.</span></label>

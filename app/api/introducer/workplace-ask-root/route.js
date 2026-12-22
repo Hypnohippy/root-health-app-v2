@@ -19,7 +19,7 @@ export async function POST(request) {
   let body;
   try {
     const raw = await request.text();
-    if (Buffer.byteLength(raw, "utf8") > 5000) return reply({ error: "Question is too long." }, 413);
+    if (Buffer.byteLength(raw, "utf8") > 40 * 1024) return reply({ error: "Conversation context is too large. Please start a new conversation." }, 413);
     body = JSON.parse(raw);
   } catch { return reply({ error: "Enter a valid question." }, 400); }
 
@@ -27,7 +27,7 @@ export async function POST(request) {
   if (question.length < 2 || question.length > 1000) return reply({ error: "Enter a question of 2–1000 characters." }, 400);
   const history = (Array.isArray(body?.history) ? body.history : [])
     .slice(-6)
-    .filter((msg) => ["user","assistant"].includes(msg?.role) && typeof msg?.content === "string")
+    .filter((msg) => msg && ["user","assistant"].includes(msg?.role) && typeof msg?.content === "string")
     .map(({ role, content }) => ({ role, content: content.trim().slice(0, 800) }))
     .filter(({ content }) => content.length > 0);
 

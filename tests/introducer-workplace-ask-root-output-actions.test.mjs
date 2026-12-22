@@ -41,5 +41,5 @@ test("Production-equivalent action controls are interactive, with human review",
  assert.match(ui,/await authorisedCall\("GET"\)/);
  assert.match(ui,/await authorisedCall\("POST",body\)/);
  assert.match(wrapper,/IntroducerWorkplaceActions/);
- assert.match(wrapper,/answer=\{conversation\[conversation\.length-1\]\.content\}/);
+ assert.ok(wrapper.includes('answer={conversation[conversation.length-1]?.role==="assistant" ? conversation[conversation.length-1].content : ""}'));
 });
