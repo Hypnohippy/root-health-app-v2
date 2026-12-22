@@ -98,7 +98,7 @@ export function useLearningPeriods(org,values){
   }
   const context=batch?.context||[];
   const latest=k=>data?.rows.filter(r=>!r.replaced_at&&r.measure===k).sort((a,b)=>b.period_end.localeCompare(a.period_end))[0];
-  const period=<div className={css.panel}>
+  const period=<div className={[css.panel,css.period].join(" ")}>
     <div className={css.grid}>
       <Frequency value={freq} change={v=>{stage(null);suggest(v)}}/>
       <DateField label="Period start" value={range[0]} change={v=>{stage(null);const pair=freq==="custom"||!validDate(v)?[v,range[1]]:windowFor(freq,v,data?.financial||4);setRange(pair);setMeasured(pair[1])}}/>
@@ -135,14 +135,21 @@ function HistorySettings({data,busy,save,report,message}){
   const [original,select]=useState(null),[amount,change]=useState(""),[reason,explain]=useState("");
   const [adoption,setAdoption]=useState(data.adoption||""),[financial,setFinancial]=useState(data.financial||4);
   const [cost,setCost]=useState({effective_on:today()});
-  async function correct(){
+  async function saveSection(event, rows, settings){
+    const section=event.currentTarget.closest("details");
+    if(!await save(rows,settings))return false;
+    section.open=false;
+    section.querySelector("summary").focus({preventScroll:true});
+    return true;
+  }
+  async function correct(event){
     try{
       if(!reason.trim())throw Error("Give a reason for this correction.");
       const [row]=recordRows({[original.measure]:amount},original.period_start,original.period_end,today());
-      if(await save([{...row,supersedes:original.id,reason:reason.trim()}]))select(null);
+      if(await saveSection(event,[{...row,supersedes:original.id,reason:reason.trim()}]))select(null);
     }catch(e){report(e.message)}
   }
-  return <div className={css.panel}>
+  return <div className={[css.panel,css.timeline].join(" ")}>
     <a href="/business-performance">Business Performance &amp; Impact →</a>
     <details><summary>Measurement history and corrections</summary>
     {original&&<><label>{label(original.measure)} · {original.period_end}<input value={amount} onChange={e=>change(e.target.value)}/></label>
@@ -156,18 +163,18 @@ function HistorySettings({data,busy,save,report,message}){
       <fieldset disabled={busy}><div className={css.grid}>
       <DateField label="Root adoption date" value={adoption} change={setAdoption}/>
       <label>Financial year starts in<select value={financial} onChange={e=>setFinancial(+e.target.value)}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{new Date(2024,i,1).toLocaleString("en-GB",{month:"long"})}</option>)}</select></label></div>
-      <button type="button" onClick={()=>save([],{adoption:adoption||null,financial_month:financial})}>Save calendar</button>
+      <button type="button" onClick={event=>saveSection(event,[],{adoption:adoption||null,financial_month:financial})}>Save calendar</button>
       <p>Record the full set of employer costs in pounds from the effective date. Blank costs are unknown from that date.</p>
       <div className={css.grid}><DateField label="Effective from" value={cost.effective_on} change={v=>setCost({...cost,effective_on:v})}/>
       {Object.entries({sickness:"Per sickness day",departure:"Per departure",overtime:"Per overtime hour"}).map(([k,l])=><label key={k}>{l}<input type="number" min="0" step="0.01" value={cost[k]??""} onChange={e=>setCost({...cost,[k]:e.target.value||null})}/></label>)}</div>
-      <button type="button" onClick={()=>save([],cost)}>Save dated costs</button>
+      <button type="button" onClick={event=>saveSection(event,[],cost)}>Save dated costs</button>
       {data.costs.map(c=><p key={c.id}>{c.effective_on} · Day {fmt(c.sickness,"agency_spend")} · Departure {fmt(c.departure,"agency_spend")} · Hour {fmt(c.overtime,"agency_spend")}</p>)}
       </fieldset>
     </details>
   </div>
 }
 function History({rows,correct}){
-  return <div className={css.scroll}><table><thead><tr>{["Measure","Period","Measured","Value","Source","Revision"].map(x=><th key={x}>{x}</th>)}</tr></thead>
+  return <div className={css.scroll} tabIndex={0} aria-label="Measurement history"><table><thead><tr>{["Measure","Period","Measured","Value","Source","Revision"].map(x=><th key={x}>{x}</th>)}</tr></thead>
     <tbody>{rows.map((r,i)=><tr key={r.id||i}><td>{label(r.measure)}</td><td>{dates([r.period_start,r.period_end])}</td><td>{r.measured_on}</td><td>{fmt(r.amount,r.measure)}</td><td>{r.source} {r.reason}</td><td>{r.replaced_at?"Superseded":correct&&<button type="button" onClick={()=>correct(r)}>Correct</button>}</td></tr>)}</tbody></table></div>
 }
 function Trend({data,markers,selected:key}){
@@ -211,7 +218,7 @@ function Comparison({data,onRange}){
       <div className={css.cards}>{keys.map(k=><button type="button" aria-pressed={k===selected} key={k} onClick={()=>pick(k)}><span>{label(k)}</span><strong>{fmt(result.after.items[k].value,k)}</strong><span>{result.after.items[k].complete?"Later period":result.after.items[k].value==null?"Missing":"Partial / earlier"}</span></button>)}</div>
       <p className={css.reading} aria-live="polite">{interpret(result,selected)}</p>
       <Trend data={data} markers={markers} selected={selected}/>
-      <div className={css.scroll} tabIndex={0} aria-label="Scrollable business comparison"><table><thead><tr><th>Measure</th><th>Latest recorded · all dates</th><th>Earlier</th><th>Later</th><th>Observed change</th><th>Per 100 staff / 30 days</th></tr></thead>
+      <div className={css.scroll} tabIndex={0} aria-label="Scrollable business comparison"><table className={css.comparison}><thead><tr><th>Measure</th><th>Latest recorded · all dates</th><th>Earlier</th><th>Later</th><th>Observed change</th><th>Per 100 staff / 30 days</th></tr></thead>
       <tbody>{[...keys,"turnover"].map(k=>{
         const latest=result.latest[k],change=result.changes[k],a=result.before.items[k],b=result.after.items[k];
         return <tr key={k}><th>{label(k)}</th><td>{fmt(latest?.value,k)}<small>{latest&&"To "+latest.end+" · recorded "+latest.date}</small></td>
@@ -266,14 +273,14 @@ export default function BusinessPerformance({org,onRange,onAsk,locked=false,refr
     return <aside className={css.panel}><a href="/business-performance"><strong>Business Performance &amp; Impact →</strong></a>
     {message&&<p>{message}</p>}
     {options.length>0&&<details><summary>Compare a delivery, initiative or Root adoption</summary>
-      <label>Milestone <select value={milestone?choice:""} onChange={e=>choose(e.target.value)}>
+      <div className={css.grid}><label>Milestone <select value={milestone?choice:""} onChange={e=>choose(e.target.value)}>
         <option value="">Select a dated milestone</option>
         {options.map((e,i)=><option key={i} value={identify(e)}>{e.kind} · {e.date} · {e.title}</option>)}
       </select></label>
       <label>Measure <select value={metric} onChange={e=>selectMetric(e.target.value)}>
         {[...keys,"turnover"].map(k=><option key={k} value={k}>{label(k)}</option>)}
-      </select></label>
-      {result&&<p>{dates(pair[0])} compared with {dates(pair[1])}. {interpret(result,metric)} Initiative dates may reflect when they were recorded. Timing alone does not establish cause.</p>}
+      </select></label></div>
+      {result&&<p><strong>{milestone.title}</strong> · {dates(pair[0])} compared with {dates(pair[1])}. {interpret(result,metric)} Initiative dates may reflect when they were recorded. Timing alone does not establish cause.</p>}
     {result&&onAsk&&<button type="button" disabled={locked} onClick={()=>{
         const range={measure:metric,kind:milestone.kind,date:milestone.date,title:milestone.title};
         onRange(range);

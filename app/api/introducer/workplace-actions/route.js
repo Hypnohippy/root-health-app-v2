@@ -40,6 +40,7 @@ function validatedDraft(draft) {
   output.status="planned";
   return output;
 }
+const pdfScore = value => printable(Number.isFinite(value) ? Number(value.toFixed(2)) : value);
 async function evidence(request,access) {
   const url = new URL("/api/organisation/insights",request.url);
   url.searchParams.set("organisationId",access.grant.demoOrganisationId);
@@ -61,7 +62,7 @@ async function evidence(request,access) {
   if(s.baselineSuppressed === false){
     for(const m of Array.isArray(s.metricResults)?s.metricResults.slice(0,10):[]){
       const label=printable(m.label||m.key||"Measure");
-      lines.push(label+" - baseline "+printable(m.start??"suppressed")+", current "+printable(m.current??"suppressed")+", matched change "+printable(s.outcomeSuppressed===false?(m.change??"unavailable"):"suppressed"));
+      lines.push(label+" - baseline "+pdfScore(m.start??"suppressed")+", current "+pdfScore(m.current??"suppressed")+", matched change "+pdfScore(s.outcomeSuppressed===false?(m.change??"unavailable"):"suppressed"));
     }
   }
   lines.push("Evidence confidence label: "+printable(s.confidenceLabel||"Not established"));

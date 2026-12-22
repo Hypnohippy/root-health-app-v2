@@ -2291,6 +2291,7 @@ if (secureSetupToken) {
     window.location.href =
       "/org-insights";
   }
+  const timelineRef=useRef(null);
   const ledger=useLearningPeriods(isOnboarding?null:membership?.organisation_id,measures);
   async function saveReview() {
     if (isOnboarding) {
@@ -2460,6 +2461,7 @@ if (secureSetupToken) {
 
     setSelectedWatchItems(Array.isArray(data?.watch_items) ? data.watch_items : selectedWatchItems);
     setMessage("Review saved. Your selected observation priorities will be carried into Root's future workplace reviews.");
+    timelineRef.current?.querySelectorAll("details[open]").forEach(section=>{section.open=false});
     setReviewComplete(true);
 
 setSaving(false);
@@ -4000,7 +4002,7 @@ window.scrollTo({
               ) : null}
             </div>
 
-            <aside className="timelineColumn">
+            <aside ref={timelineRef} className="timelineColumn">
               <section className="timelineCard">
                 <p className="sectionLabel">Organisation memory</p>
                 <h2 id="measure-history">Learning timeline</h2>{!isOnboarding&&ledger.timeline}
@@ -4108,8 +4110,10 @@ window.scrollTo({
 
 const pageStyles = `
   .page {
+    box-sizing: border-box;
+    width: 100%;
     min-height: 100vh;
-    padding: 28px;
+    padding: 112px 28px 28px;
     display: flex;
     justify-content: center;
   }
@@ -4279,7 +4283,7 @@ const pageStyles = `
   }
 
   .pictureStats div {
-    min-width: 130px;
+    min-width: 0;
     padding: 15px;
     border-radius: 18px;
     background: rgba(255, 255, 255, 0.52);
@@ -4311,14 +4315,24 @@ const pageStyles = `
     align-items: start;
   }
 
+  .shell :is(input,textarea,select,button) { box-sizing: border-box; max-width: 100%; min-width: 0; }
+  .mainColumn, .timelineColumn, .contentGrid > *, .mainColumn > *,
+  .timelineCard, .connectionCard, .measureRow > *, .cardHeader > *, .pictureCard > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mainColumn, .timelineColumn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .mainColumn {
     display: grid;
     gap: 22px;
   }
 
   .timelineColumn {
-    position: sticky;
-    top: 22px;
+    position: static;
     display: grid;
     gap: 18px;
   }
@@ -4977,7 +4991,7 @@ const pageStyles = `
 
   @media (max-width: 980px) {
     .contentGrid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .timelineColumn {
@@ -4996,8 +5010,9 @@ const pageStyles = `
   }
 
   @media (max-width: 720px) {
+    .timelineCard, .glassCard, .pictureCard, .connectionCard { padding: 18px; border-radius: 24px; }
     .page {
-      padding: 12px;
+      padding: 104px 12px 12px;
     }
 
     .shell {
