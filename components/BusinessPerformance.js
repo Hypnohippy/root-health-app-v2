@@ -238,7 +238,7 @@ export function Connections(){
     <p>This example resets when you leave. No external system is contacted.</p></>:<><h2>No live connections enabled</h2><p>Combine exports from your HR or payroll software with manual updates below. Only upload aggregate organisation figures.</p></>}
   </>
 }
-export default function BusinessPerformance({org,onRange,refresh,full=false,executive=false}){
+export default function BusinessPerformance({org,onRange,onAsk,locked=false,refresh,full=false,executive=false}){
   const [choice,choose]=useState(""),[metric,selectMetric]=useState("sickness_days");
   const [loaded,setData]=useState(null),[message,report]=useState("");
   const data=loaded?.org===org?loaded:null;
@@ -274,6 +274,12 @@ export default function BusinessPerformance({org,onRange,refresh,full=false,exec
         {[...keys,"turnover"].map(k=><option key={k} value={k}>{label(k)}</option>)}
       </select></label>
       {result&&<p>{dates(pair[0])} compared with {dates(pair[1])}. {interpret(result,metric)} Initiative dates may reflect when they were recorded. Timing alone does not establish cause.</p>}
+    {result&&onAsk&&<button type="button" disabled={locked} onClick={()=>{
+        const range={measure:metric,kind:milestone.kind,date:milestone.date,title:milestone.title};
+        onRange(range);
+        onAsk(`Compare ${label(metric)} before and after ${milestone.title} (${milestone.date}): ${dates(pair[0])} versus ${dates(pair[1])}. What changed, what remains uncertain and what should we examine next?`);
+      }}>Ask Root about this comparison</button>}
+      {result&&locked&&onAsk&&<p>Finish the current conversation or request before choosing another comparison.</p>}
     </details>}
     {executive&&data?.context?.length>0&&<details>
       <summary>Organisation Learning · events and initiatives</summary>
@@ -281,7 +287,7 @@ export default function BusinessPerformance({org,onRange,refresh,full=false,exec
       {data.context.filter(x=>validDate(x?.date)&&typeof x.title==="string").sort((a,b)=>b.date.localeCompare(a.date)).map((x,i)=><p key={i}>{x.date} · {x.kind} · {x.title}</p>)}
       <p>Timing alone does not establish cause.</p>
     </details>}
-    {onRange&&<small>Ask Root uses your last comparison in this tab.</small>}</aside>
+    {onRange&&<small>Choose “Ask Root about this comparison” to prepare a question and set the context for your next conversation.</small>}</aside>
   }
   return <section className={css.panel}>
     {fictional&&<p>Illustrative employer data only · simulated HR connection.</p>}

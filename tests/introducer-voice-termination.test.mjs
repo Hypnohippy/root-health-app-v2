@@ -99,7 +99,6 @@ test("Preview worker is protected, verifies deployment and database identity, an
   const realtime = await readFile(new URL("../app/api/realtime-session/route.js", import.meta.url), "utf8");
   const extensionRoute = await readFile(new URL("../app/api/introducer/voice-session/extend/route.js", import.meta.url), "utf8");
   const migration = await readFile(new URL("../supabase/migrations/20261119120000_pr70_introducer_voice_entitlement_and_usage.sql", import.meta.url), "utf8");
-  const schedule = JSON.parse(await readFile(new URL("../vercel.introducer.json", import.meta.url), "utf8"));
   assert.match(worker, /introducerDeploymentStatus\(env\) !== "introducer_verified"/);
   assert.match(worker, /ROOT_INTRODUCER_VOICE_TERMINATION_ENABLED !== "true"/);
   assert.match(worker, /validCronAuthorization\(request, env\.CRON_SECRET\)/);
@@ -129,9 +128,8 @@ test("Preview worker is protected, verifies deployment and database identity, an
   assert.match(extensionRoute, /extend_professional_introducer_voice_completion/);
   assert.match(extensionRoute, /isIntroducerDeployment/);
   assert.doesNotMatch(worker, /NEXT_PUBLIC_.*SERVICE_ROLE|console\.(?:log|error).*callId/i);
-  assert.deepEqual(schedule.schedules["introducer-voice-termination"], {
-    schedule: "* * * * *", jitter: 1, path: "/api/introducer/voice-termination", requestMethod: "GET",
-  });
+  // Supabase Cron schedules this GET externally. Check cadence and HTTP responses at release.
+  assert.match(worker,/export async function GET/);
 });
 
 test("introducer Voice uses an advance warning, a bounded completion window, and preserves the customer timer", async () => {

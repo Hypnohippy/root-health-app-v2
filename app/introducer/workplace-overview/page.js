@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import BusinessPerformance from "../../../components/BusinessPerformance";
+import DemoEmployerVoice from "../../../components/DemoEmployerVoice";
 import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
 import { getRootIdentity } from "../../../lib/rootIdentity";
@@ -24,11 +25,10 @@ const FEATURES = {
   "ask-root": {
     heading: "Ask Root",
     eyebrow: "Workplace evidence and questions",
-    lead: "Ask real questions about Northstar Studio’s fictional workforce trends, privacy-protected evidence and practical next steps.",
+    lead: "Explore workforce trends, the evidence behind them and practical next steps.",
     points: [
       ["Questions in context", "Ask about patterns in anonymous workforce wellbeing information and how these relate to business measures."],
       ["Responsible interpretation", "Understand evidence gaps and distinguish measured changes from possible explanations."],
-      ["Demonstration restriction", "Text questions use the same £10 monthly AI reservation allowance as Voice Coach and Playbook. No employee records or private reflections are transmitted."],
     ],
     link: "/executive-review",
     linkText: "Explore the fictional Executive Review",
@@ -63,6 +63,11 @@ export default function IntroducerWorkplaceOverview() {
   const [status, setStatus] = useState("checking");
   const [section, setSection] = useState("organisation-learning");
   const [businessRange,setBusinessRange]=useState(null);
+  const [voiceActive,setVoiceActive]=useState(false);
+  function prepareQuestion(prompt){
+    setQuestion(prompt);
+    requestAnimationFrame(()=>document.getElementById("workplace-ask-root")?.focus());
+  }
   const [question, setQuestion] = useState("");
   const [conversation, setConversation] = useState([]);
   const [asking, setAsking] = useState(false);
@@ -181,7 +186,7 @@ export default function IntroducerWorkplaceOverview() {
   async function askRoot(event) {
     event.preventDefault();
     const clean = question.trim();
-    if (clean.length < 2 || clean.length > 1000 || asking) return;
+    if (voiceActive || clean.length < 2 || clean.length > 1000 || asking) return;
     setAsking(true);
     setAskError("");
     try {
@@ -251,7 +256,7 @@ export default function IntroducerWorkplaceOverview() {
             <section style={styles.hero}>
               <p style={styles.kicker}>ROOT WORKPLACE · INTRODUCER PREVIEW · FICTIONAL EMPLOYER DATA</p>
               <h1 style={styles.heading}>{feature.heading}</h1>
-              {["ask-root","organisation-learning","executive-review"].includes(section)&&<BusinessPerformance org="fictional" onRange={setBusinessRange}/>}
+              {["ask-root","organisation-learning","executive-review"].includes(section)&&<BusinessPerformance org="fictional" onRange={setBusinessRange} onAsk={section==="ask-root"?prepareQuestion:null} locked={asking||voiceActive}/>}
               <p style={styles.lead}>{feature.lead}</p>
             </section>
             <div style={styles.tabs}>
@@ -408,8 +413,7 @@ export default function IntroducerWorkplaceOverview() {
               )}
               {section === "ask-root" && (
                 <div style={styles.askPanel}>
-                  <h2 style={styles.smallTitle}>Ask Root about Northstar Studio</h2>
-                  <p>Real AI answers grounded in privacy-protected fictional employer aggregates. Each request reserves an estimated 30p from the shared budget.</p>
+                  <h2 style={styles.smallTitle}>Ask Root</h2>
                   <div aria-live="polite" style={styles.dialogue}>
                     {conversation.length === 0 ? <p>Try asking: “What does our stress trend show, and what should HR consider next?”</p>
                     : conversation.map((turn, index) => (
@@ -419,13 +423,22 @@ export default function IntroducerWorkplaceOverview() {
                       </div>
                     ))}
                   </div>
+                  <div style={styles.tabs}>
+                    {[
+                      ["💬 Question Root’s findings","Which findings are strongest, and what evidence might challenge them?"],
+                      ["📄 Prepare for a board meeting","Prepare a board briefing covering our trends, evidence gaps and decisions."],
+                      ["🧭 Help me decide what to do next","What should we prioritise next and how could we evaluate it?"]
+                    ].map(([label,prompt])=><button type="button" key={label} style={styles.cta}
+                      disabled={asking||voiceActive} onClick={()=>prepareQuestion(prompt)}>{label}</button>)}
+                  </div>
+                  <DemoEmployerVoice conversation={conversation} setConversation={setConversation}
+                    businessRange={businessRange} asking={asking} active={voiceActive} setActive={setVoiceActive} style={styles.cta}/>
                   <form onSubmit={askRoot} style={styles.askForm}>
-                    <p>This fictional demonstration supports typed questions. Employer Voice is available in the live Workplace experience.</p>
                     <label htmlFor="workplace-ask-root">Your question</label>
                     <textarea id="workplace-ask-root" value={question} onChange={(e) => setQuestion(e.target.value)}
-                      maxLength={1000} rows={3} style={styles.askInput} disabled={asking}
+                      maxLength={1000} rows={3} style={styles.askInput} disabled={asking||voiceActive}
                       placeholder="What are the strongest signs of improvement, and what remains uncertain?" />
-                    <button type="submit" disabled={asking || question.trim().length < 2} style={styles.cta}>
+                    <button type="submit" disabled={voiceActive || asking || question.trim().length < 2} style={styles.cta}>
                       {asking ? "Root is reviewing the evidence…" : "Ask Root"}
                     </button>
                   </form>
@@ -439,7 +452,7 @@ export default function IntroducerWorkplaceOverview() {
               )}
               <a style={styles.cta} href={feature.link}>{feature.linkText}</a>
             </section>
-            <p style={styles.footer}>This is a fictional-employer demonstration. Interventions now supports fictional initiative configuration and Pricing supports workforce-band comparison, without outside actions. Ask Root text requests are metered; no real employer records or payments are accessible here.</p>
+            <p style={styles.footer}>This is a fictional-employer demonstration. Interventions now supports fictional initiative configuration and Pricing supports workforce-band comparison, without outside actions.</p>
           </>
         )}
       </div>
