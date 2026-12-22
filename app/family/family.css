@@ -60,3 +60,55 @@
 .family-learning-brief-output{min-height:260px;margin-top:12px;resize:vertical;background:#f9faf6!important;font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;font-size:11px!important}
 .family-learning-copy-status{color:#3d5a3d;font-size:12px}
 @media(max-width:760px){.family-scenario-picker{grid-template-columns:1fr;gap:7px}.family-scenario-picker .family-field-label{grid-column:auto}.family-period-list li{display:grid;gap:3px}.family-period-list li span{text-align:left}.family-learning-exercise-grid{grid-template-columns:1fr}.family-learning-review{grid-column:auto}.family-learning-brief-heading{align-items:flex-start;flex-direction:column}.family-learning-brief-heading .family-button{width:100%}}
+/* Voluntary Partner Success signals are visible only when the server confirms
+   capture is enabled for this already-authorised Hub session. */
+.family-activity-disclosure {
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(26, 90, 69, 0.2);
+  border-radius: 14px;
+  background: #f1f6f2;
+  color: #25493d;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.family-partner-activity { display: grid; gap: 1rem; }
+.family-partner-activity h2 { margin: 0; }
+.family-partner-activity-controls,
+.family-partner-activity-paid {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid rgba(35, 69, 57, 0.13);
+  border-radius: 14px;
+}
+.family-partner-activity-controls label,
+.family-partner-activity-request label { display: grid; gap: 0.45rem; min-width: 0; font-weight: 600; }
+.family-partner-activity-controls select,
+.family-partner-activity-request select,
+.family-partner-activity-request textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem;
+  border: 1px solid #8c9f94;
+  border-radius: 10px;
+  background: #fff;
+  color: #193c31;
+  font: inherit;
+}
+.family-partner-activity-request { display: grid; gap: 0.85rem; padding: 1rem; border: 1px solid rgba(35, 69, 57, 0.13); border-radius: 14px; }
+.family-partner-activity-request textarea { resize: vertical; }
+.family-partner-activity-consent { display: flex !important; grid-template-columns: auto 1fr; align-items: flex-start; font-weight: 500 !important; }
+.family-partner-activity-consent input { width: 1.1rem; height: 1.1rem; margin-top: 0.15rem; }
+.family-partner-activity-paid p { margin: 0; line-height: 1.5; }
+.family-partner-activity-status { margin: 0; color: #25493d; font-weight: 600; }
+.family-learning-card .family-button { margin-top: 0.75rem; }
+@media (max-width: 640px) {
+  .family-partner-activity-controls,
+  .family-partner-activity-paid { align-items: stretch; flex-direction: column; }
+  .family-partner-activity-controls .family-button,
+  .family-partner-activity-paid .family-button,
+  .family-partner-activity-request .family-button { width: 100%; }
+}

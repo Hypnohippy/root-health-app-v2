@@ -176,7 +176,14 @@ test("professional learning builds an editable copy-ready fictional brief withou
   assert.match(source, /item\.cannotConclude/);
   assert.match(source, /item\.followUp/);
   assert.doesNotMatch(source, /item\.(?:signal|unknown|followup)\b/);
-  assert.doesNotMatch(source, /fetch\("\/api\/family\/(?:feedback|learning-interest)|method:\s*["']POST/);
+  const learningStart = source.indexOf("function ProfessionalLearningContent");
+  const learningEnd = source.indexOf("const SECTION_CONTENT", learningStart);
+  const learningComponent = source.slice(learningStart, learningEnd);
+  assert.doesNotMatch(learningComponent, /method:\s*["']POST|JSON\.stringify\(brief\)|recordFamilyHubActivity\(\{[^}]*observation/);
+  assert.match(learningComponent, /navigator\.clipboard\.writeText\(brief\)/);
+  const captureComponent = source.slice(source.indexOf("function FamilyHubActivityCapture"), learningStart);
+  assert.match(captureComponent, /Send support request to Root/);
+  assert.doesNotMatch(captureComponent, /observation|hrQuestions|copiedBrief|clipboardContents/);
   assert.match(FICTIONAL_ENGAGEMENT_CASE.employer, /fictional/i);
 });
 

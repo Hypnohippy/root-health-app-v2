@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { isIntroducerDeployment } from "../../../../lib/introducerRestrictedActions.server.js";
 import { getSupabaseServerKeyIfConfigured } from "../../../../lib/supabaseServerKey.server.js";
 import { createSupabaseKeyCompatibleClient } from "../../../../lib/supabaseKeyCompatibleClient.js";
-import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerCustomerOrigin, introducerInternalRequestHostAllowed, openActivationLink, parseExactHttpsOrigins, replacementDisposition, sealActivationLink, validatePreviewActivationLink, validatePreviewDeployment, verifyOnboardingAssertion } from "../../../../lib/professionalIntroducerOnboarding.server.js";
+import { INTRODUCER_PREVIEW_PROJECT_ID, INTRODUCER_PREVIEW_SUPABASE_REF, introducerCustomerOrigin, introducerInternalRequestHostAllowed, openActivationLink, parseExactHttpsOrigins, replacementDisposition, sealActivationLink, validatePreviewActivationLink, validatePreviewDeployment, verifyOnboardingAssertion, verifyPartnerSuccessAssertion } from "../../../../lib/professionalIntroducerOnboarding.server.js";
+import { familyHubActivityCaptureEnabled, familyHubEnabled, familyHubPilotUserIds } from "../../../../lib/familyHubSession.server.js";
 
 export const runtime="nodejs";
 const reply=(body,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -29,11 +30,78 @@ export async function POST(request) {
   const bearer=request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if(!bearer || bearer!==body.assertion) return reply({error:"Signed Root onboarding assertion required."},401);
   const secret=String(process.env.ROOT_INTRODUCER_ONBOARDING_SHARED_SECRET || "");
-  const assertion=verifyOnboardingAssertion(bearer,secret);
-  if(!assertion || assertion.action!==body.action || !["preflight","prepare","replace","sent","revoke"].includes(body.action)) return reply({error:"Invalid or expired Root onboarding assertion."},401);
+  const readOnlyPartnerAction=["partner_success_summary","partner_success_learning_aggregate"].includes(body.action);
+  const assertion=readOnlyPartnerAction
+    ? verifyPartnerSuccessAssertion(bearer,secret)
+    : verifyOnboardingAssertion(bearer,secret);
+  if(!assertion || assertion.action!==body.action || !["preflight","prepare","replace","sent","revoke","partner_success_summary","partner_success_learning_aggregate"].includes(body.action)) return reply({error:"Invalid or expired Root onboarding assertion."},401);
   let db;
   try { db=clients(); } catch { return reply({error:"Introducer onboarding service is unavailable."},503); }
   try {
+    if(readOnlyPartnerAction) {
+      if(!familyHubEnabled(process.env) || !familyHubActivityCaptureEnabled(process.env)) return reply({error:"Partner activity reporting is not enabled."},404);
+
+      if(body.action==="partner_success_learning_aggregate") {
+        const now=new Date();
+        const permittedHubUsers=familyHubPilotUserIds(process.env);
+        const {data:grants,error:grantError}=await db.from("professional_introducer_demo_access")
+          .select("id,user_id,commercial_introducer_id").is("revoked_at",null).gt("expires_at",now.toISOString())
+          .not("commercial_introducer_id","is",null).not("demo_organisation_id","is",null).limit(5001);
+        if(grantError || !Array.isArray(grants) || grants.length>5000) return reply({error:"The learning interest summary is unavailable."},503);
+        const {data:mappings,error:mappingError}=await db.from("professional_introducer_onboarding")
+          .select("commercial_introducer_id,user_id,access_grant_id,state").eq("state","activated").limit(5001);
+        if(mappingError || !Array.isArray(mappings) || mappings.length>5000) return reply({error:"The learning interest summary is unavailable."},503);
+        const mappingByGrant=new Map(mappings.map(mapping=>[mapping.access_grant_id,mapping]));
+        const activeByGrant=new Map(grants.filter(grant=>{
+          const mapping=mappingByGrant.get(grant.id);
+          return mapping && mapping.state==="activated" && mapping.commercial_introducer_id===grant.commercial_introducer_id &&
+            mapping.user_id===grant.user_id && permittedHubUsers.has(String(grant.user_id||"").toLowerCase());
+        }).map(grant=>[grant.id,grant.user_id]));
+        const {data:events,error:eventError}=await db.from("professional_introducer_hub_activity_events")
+          .select("user_id,access_grant_id,event_type,topic_id,format_id,created_at")
+          .gte("created_at",new Date(now.getTime()-365*24*60*60*1000).toISOString())
+          .in("event_type",["topic_explored","guidance_requested","learning_interest","paid_webinar_interest"])
+          .order("created_at",{ascending:false}).limit(5001);
+        if(eventError || !Array.isArray(events) || events.length>5000) return reply({error:"The learning interest summary is unavailable."},503);
+        const groups=new Map();
+        for(const item of events) {
+          if(activeByGrant.get(item.access_grant_id)!==item.user_id) continue;
+          const key=[item.event_type,item.topic_id||"",item.format_id||""].join("|");
+          if(!groups.has(key)) groups.set(key,{signal:item.event_type,topicId:item.topic_id||null,formatId:item.format_id||null,consultantIds:new Set()});
+          groups.get(key).consultantIds.add(item.user_id);
+        }
+        const minimumDistinctConsultants=5;
+        const signals=[...groups.values()].filter(group=>group.consultantIds.size>=minimumDistinctConsultants).map(group=>({
+          signal:group.signal,topicId:group.topicId,formatId:group.formatId,distinctConsultants:group.consultantIds.size,
+        }));
+        return reply({readOnly:true,asOf:now.toISOString(),windowDays:365,minimumDistinctConsultants,
+          groupsSuppressed:[...groups.values()].some(group=>group.consultantIds.size<minimumDistinctConsultants),signals});
+      }
+
+      const {data:existing,error:lookupError}=await db.from("professional_introducer_onboarding").select("commercial_introducer_id,user_id,access_grant_id,state")
+        .eq("commercial_introducer_id",assertion.introducerId).maybeSingle();
+      if(lookupError || !existing || existing.commercial_introducer_id!==assertion.introducerId ||
+         existing.user_id!==assertion.demoUserId || existing.access_grant_id!==assertion.demoGrantId || existing.state!=="activated" ||
+         !familyHubPilotUserIds(process.env).has(String(existing.user_id||"").toLowerCase())) {
+        return reply({error:"The verified introducer identity mapping is unavailable."},404);
+      }
+      const now=new Date();
+      const {data:grant,error:grantError}=await db.from("professional_introducer_demo_access").select("id,user_id,expires_at,revoked_at,demo_organisation_id")
+        .eq("id",assertion.demoGrantId).eq("user_id",assertion.demoUserId).is("revoked_at",null).gt("expires_at",now.toISOString()).maybeSingle();
+      if(grantError || !grant || grant.demo_organisation_id===null) return reply({error:"The active demonstration grant could not be verified."},403);
+      const {data:events,error:eventError}=await db.from("professional_introducer_hub_activity_events")
+        .select("id,event_type,topic_id,format_id,request_category,request_text,created_at")
+        .eq("user_id",assertion.demoUserId).eq("access_grant_id",assertion.demoGrantId)
+        .gte("created_at",new Date(now.getTime()-365*24*60*60*1000).toISOString())
+        .order("created_at",{ascending:false}).limit(200);
+      if(eventError || !Array.isArray(events)) return reply({error:"Partner activity is unavailable."},503);
+      const lastSessionAt=events.find(item=>item.event_type==="session_started")?.created_at||null;
+      return reply({readOnly:true,asOf:now.toISOString(),windowDays:365,lastSessionAt,events:events.map(item=>({
+        id:item.id,type:item.event_type,topicId:item.topic_id,formatId:item.format_id,requestCategory:item.request_category,
+        requestText:item.request_text,occurredAt:item.created_at,
+      }))});
+    }
+
     const {data:existing,error:lookupError}=await db.from("professional_introducer_onboarding").select("*")
       .eq("commercial_introducer_id",assertion.introducerId).maybeSingle();
     if(lookupError) throw lookupError;

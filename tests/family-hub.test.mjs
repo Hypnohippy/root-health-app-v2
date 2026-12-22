@@ -141,13 +141,14 @@ test("learning resources and professional learning are useful static content wit
   assert.ok(PROFESSIONAL_LEARNING_TOPICS.length >= 4);
   const source = fs.readFileSync(path.join(root, "app", "family", "RootHealthFamilyHub.jsx"), "utf8");
   const apiSource = fs.readFileSync(path.join(root, "lib", "familyHubSession.server.js"), "utf8");
-  assert.match(source, /Further modules could let consultants ask professional questions, request additional guidance/);
-  assert.match(source, /voluntary, appropriately aggregated interests/);
-  assert.match(source, /This Hub collects no exercise answers or professional interests/);
-  assert.match(source, /webinar demand has not been measured/);
+  assert.match(source, /Root records the professional topic you deliberately open, guidance or support you request, and learning formats you explicitly select/);
+  assert.match(source, /does not collect your five exercise answers, copied brief, clipboard contents, or employee information/);
+  assert.match(source, /Optional paid-webinar interest/);
   assert.match(source, /buildProfessionalLearningBrief/);
   assert.match(source, /Copy conversation brief/);
-  assert.doesNotMatch(source, /fetch\("\/api\/family\/(?:feedback|learning-interest)|method:\s*["']POST/);
+  const learningStart = source.indexOf("function ProfessionalLearningContent");
+  const learningEnd = source.indexOf("const SECTION_CONTENT", learningStart);
+  assert.doesNotMatch(source.slice(learningStart, learningEnd), /method:\s*["']POST|JSON\.stringify\(brief\)/);
 });
 
 test("Root administration and existing fictional demo remain separate", () => {
