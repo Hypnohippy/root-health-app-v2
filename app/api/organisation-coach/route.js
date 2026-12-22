@@ -1,3 +1,5 @@
+import {priorTurns} from "../../../lib/workplaceQuestions.js";
+import {coachBusiness} from "../../../lib/businessSource.js";
 import { buildHROrganisationPrompt } from "../../../lib/hrOrganisationPrompt.js";
 import { createDraftOrigin } from '../../../lib/corporateDocumentDraft.js';
 import { createCorporateDocumentHandoff } from '../../../lib/corporateDocumentServer.js';
@@ -493,18 +495,7 @@ function summariseSharedOrganisationContext(
 }
 
 function normaliseConversation(conversation = []) {
-  return safeArray(conversation)
-    .filter(
-      (message) =>
-        message &&
-        typeof message.content === "string" &&
-        message.content.trim()
-    )
-    .slice(-16)
-    .map((message) => ({
-      role: message.role === "user" ? "user" : "assistant",
-      content: message.content.trim(),
-    }));
+  return priorTurns(conversation,16,2000);
 }
 
 function detectSafeguardingLanguage(message) {
@@ -530,7 +521,11 @@ function detectSafeguardingLanguage(message) {
 
 export async function POST(request) {
   try {
-    const body = await request.json();
+    const raw=await request.text();
+    if(Buffer.byteLength(raw,"utf8")>256*1024)return Response.json({error:"Conversation context too large."},{status:413});
+    const body=JSON.parse(raw);
+    if(typeof body?.message==="string"&&body.message.trim().length>4000)
+      return Response.json({error:"Please use at most 4,000 characters for your question."},{status:400});
 
     const {
   message,
@@ -561,7 +556,7 @@ export async function POST(request) {
       mindEntries,
       journalEntries,
       voiceSessions,
-      organisationReviews,
+      organisationReviews: rawReviews,
     } = await loadAuthorisedHRCoachEvidence({
       supabase: evidenceClient,
       organisationId: authorised.organisationId,
@@ -616,6 +611,7 @@ export async function POST(request) {
     const voiceSummary =
   "Private voice narrative is excluded from organisational model inputs.";
 
+   const {organisationReviews,text:periodText}=await coachBusiness(authorised.supabase,authorised.organisationId,body.businessRange,rawReviews);
    const organisationLearningSummary =
   summariseOrganisationReviews(
     organisationReviews
@@ -659,7 +655,7 @@ const organisationContext = JSON.stringify({ workforce: organisation.workforceCo
     const messages = [
       {
         role: "system",
-        content: systemPrompt,
+        content: systemPrompt + periodText,
       },
       ...normaliseConversation(conversation),
       {

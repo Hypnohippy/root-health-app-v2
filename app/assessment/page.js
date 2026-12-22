@@ -11,6 +11,8 @@ import RootEnso from "../../components/RootEnso";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import { resolvePersonalRootContext } from "../../lib/personalRootContext";
 
+import OptionalCheckIn from "../../components/OptionalCheckIn";
+
 const questions = [
   ["stress_score", "Stress", "0 = calm, 10 = overwhelmed"],
 
@@ -49,6 +51,15 @@ const questions = [
 export default function AssessmentPage() {
   const feedback = usePersonalFeedback();
   const guide = usePersonalJourney("assessment");
+  const [contribution, setContribution] = useState(null);
+  const selected = guide.identity?.organisationContext?.activeMembership;
+  const employee = !guide.active && guide.identity?.activeExperience === "personal" &&
+    selected?.role === "employee" && selected.covered && selected.organisationName &&
+    selected.profile_key && selected.profile_key === guide.identity?.personal?.profileKey
+    ? selected : null;
+  const contributing = Boolean(employee?.id && contribution === employee.id);
+  const [optional, setOptional] = useState({});
+  const extras = Object.keys(optional).length ? {optional_scores: optional} : {};
   const [scores, setScores] = useState({
     stress_score: 5,
     sleep_score: 5,
@@ -99,11 +110,12 @@ export default function AssessmentPage() {
 
   const activeExperience = guide.identity?.activeExperience;
   const membership = guide.identity?.organisationContext?.activeMembership;
-  const workplace = activeExperience === "workplace" && !guide.active;
+  const workplace = (activeExperience === "workplace" && !guide.active) || contributing;
   const personal = await resolvePersonalRootContext({ client: supabase });
   const profileKey = workplace ? membership?.profile_key : personal.context?.profileKey;
   const organisationId = workplace ? membership?.organisation_id : null;
-  if (!profileKey || (workplace ? !organisationId :
+  if (!profileKey || (contributing && (personal.context?.profileKey !== profileKey ||
+      personal.context?.userId !== guide.identity?.user?.id)) || (workplace ? !organisationId :
       personal.context?.userId !== guide.identity?.user?.id ||
       profileKey !== guide.identity?.personal?.profileKey)) {
     feedback.error("Root could not confirm your profile. Please check your account and try again.");
@@ -128,7 +140,7 @@ if (organisationId) {
   const { data: submission, error: submissionError } = await supabase.rpc("submit_workplace_assessment", {
     p_profile_key: profileKey,
     p_organisation_id: organisationId,
-    p_scores: scores,
+    p_scores: {...scores,...extras},
     p_notes: notes.trim(),
   });
   error = submissionError;
@@ -151,7 +163,7 @@ if (organisationId) {
     profile_key: profileKey,
     organisation_id: null,
     assessment_type: assessmentType,
-    ...scores,
+    ...scores, ...extras,
     notes: notes.trim(),
   }]);
   error = result.error;
@@ -168,9 +180,11 @@ if (organisationId) {
 
 setSaved(true);
 setNotes("");
+setOptional({});
+setContribution(null);
 // Offer a single optional practical-application reflection only after a normal
 // workplace check-in was successfully saved, never during onboarding/baseline.
-if(activeExperience==="workplace" && assessmentType==="checkin" && organisationId){
+if(workplace && assessmentType==="checkin" && organisationId){
   try{
     const {data:candidate,error:reflectionError}=await supabase.rpc("intervention_reflection_candidate",{
       p_organisation_id:organisationId,
@@ -247,6 +261,13 @@ await guide.advance();
                 </div>
               ))}
             </div>
+
+            <OptionalCheckIn answers={optional} onChange={setOptional} styles={styles} />
+
+            {employee?.id && <label style={{...styles.helpText,display:"block",margin:"16px 0"}}>
+              <input type="checkbox" checked={contributing} disabled={saving}
+                onChange={event=>setContribution(event.target.checked?employee.id:null)} /> Include this Check-In’s scores in anonymous reporting for {employee.organisationName}. Each measure needs at least five contributors. Reflections stay private.
+            </label>}
 
             <textarea
               style={styles.textarea}

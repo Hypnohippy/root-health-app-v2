@@ -26,7 +26,8 @@ test("measured workforce priorities are reported without overriding other materi
   });
   assert.equal(focus[0].availability, "measured");
   assert.match(focus[0].detail, /6\.5/);
-  assert.equal(focus[1].availability, "needs_business_measure");
+  assert.equal(focus[1].availability, "awaiting_evidence");
+  assert.match(focus[1].detail,/Insufficient optional responses/);
 });
 test("shared engine, Dashboard, Executive Review and Ask Root consume priority context", () => {
   const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");

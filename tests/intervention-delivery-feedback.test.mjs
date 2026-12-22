@@ -42,7 +42,8 @@ test("ordinary check-in succeeds even if optional reflection is unavailable",()=
   const positionCandidate=assessment.indexOf('supabase.rpc("intervention_reflection_candidate"');
   assert.ok(positionCandidate>positionSaved);
   assert.match(assessment,/assessmentType==="checkin"/);
-  assert.match(assessment,/activeExperience==="workplace"/);
+  assert.ok(assessment.includes('const workplace = (activeExperience === "workplace" && !guide.active) || contributing;'));
+  assert.ok(assessment.includes('if(workplace && assessmentType==="checkin" && organisationId)'));
   assert.match(assessment,/saveInterventionReflection\("skip"\)|\["skip","Skip"\]/);
   assert.match(assessment,/I didn't attend/);
   assert.match(assessment,/HR cannot see your individual response/);

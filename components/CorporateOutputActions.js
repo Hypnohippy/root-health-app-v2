@@ -5,7 +5,7 @@ import CorporateOutputStyles from './CorporateOutputStyles.js';
 import CorporateDocumentDraft from './CorporateDocumentDraft.js';
 import { canUseCorporateOutput } from '../lib/corporateOutput.js';
 
-export default function CorporateOutputActions({ entry, access, onReviewAction, actionSaved = false }) {
+export default function CorporateOutputActions({ entry, access, onReviewAction, onRefine, actionSaved = false }) {
   const [mode, setMode] = useState(null);
   const [draft, setDraft] = useState({});
   const [confirmed, setConfirmed] = useState(false);
@@ -34,8 +34,10 @@ export default function CorporateOutputActions({ entry, access, onReviewAction, 
     finally { lock.current = false; setBusy(false); }
   }
   return <div className="output-actions root-output">
-    <CorporateOutputStyles /><div className="buttons"><button type="button" disabled={busy || actionSaved} onClick={() => onReviewAction?.(entry)}>{actionSaved ? 'Action saved' : 'Save as Action / Initiative'}</button>
-      {!entry.voiceSessionId && entry.documentHandoff?.reference && <button type="button" disabled={busy} onClick={() => open('document')}>Protected evidence PDF</button>}</div>
+    <CorporateOutputStyles />
+    {entry.kind&&entry.kind!=="action"&&<CorporateDocumentDraft entry={entry} access={access} />}<div className="buttons"><button type="button" disabled={busy || actionSaved} onClick={() => onReviewAction?.(entry)}>{actionSaved ? 'Action saved' : entry.kind==='action' ? 'Accept and save as Action / Initiative' : 'Save as Action / Initiative'}</button>
+      {!entry.voiceSessionId && entry.documentHandoff?.reference && <button type="button" disabled={busy} onClick={() => open('document')}>Protected evidence PDF</button>}
+      {onRefine&&<button type="button" onClick={onRefine}>Refine response</button>}</div>
     {mode && <form className="output-panel" onSubmit={submit} aria-label="Review organisation document">
       <h4>Review before PDF download</h4>
       <p>Review the released organisational evidence below. Privacy-protected information remains unavailable. This is not proof that an intervention worked.</p>
@@ -45,7 +47,7 @@ export default function CorporateOutputActions({ entry, access, onReviewAction, 
       <div className="buttons"><button className="primary" disabled={!confirmed || busy} type="submit">{busy ? 'Processing…' : 'Download PDF'}</button><button disabled={busy} type="button" onClick={() => setMode(null)}>Cancel</button></div>
     </form>}
     {message && <p role="status">{message}</p>}
-    <CorporateDocumentDraft entry={entry} access={access} />
+    {(!entry.kind||entry.kind==="action")&&<CorporateDocumentDraft entry={entry} access={access} />}
 
   </div>;
 }

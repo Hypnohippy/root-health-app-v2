@@ -1,4 +1,7 @@
 "use client";
+import WorkplaceAnswer from "../../components/WorkplaceAnswer.js";
+import {priorTurns,outputKind} from "../../lib/workplaceQuestions.js";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import OrganisationActionPanel from '../../components/OrganisationActionPanel.js';
 import CorporateOutputActions from '../../components/CorporateOutputActions.js';
 import ActionReviewCard from '../../components/ActionReviewCard.js';
@@ -365,7 +368,9 @@ function RootContextCard({ context }) {
   const [message, setMessage] = useState("");
   const [conversationStarted, setConversationStarted] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
+  const [businessRange,setBusinessRange] = useState(null);
   const [hrApiAccess, setHRApiAccess] = useState(null);
+  const [typedError,setTypedError]=useState("");
 
   const conversationEndRef = useRef(null);
   const peerConnectionRef = useRef(null);
@@ -511,6 +516,7 @@ function RootContextCard({ context }) {
     userEntry,
   ];
 
+  setTypedError("");
   setConversation(conversationForApi);
   setMessage("");
 
@@ -526,12 +532,9 @@ function RootContextCard({ context }) {
         body: JSON.stringify({
           message: cleanMessage,
 
-          conversation: conversationForApi.map((entry) => ({
-  role: entry.role,
-  content: entry.content,
-})),
+          conversation: priorTurns(conversation,16,2000),
 
-          organisation_id: hrApiAccess?.organisationId,
+          organisation_id: hrApiAccess?.organisationId, businessRange,
 
           intent:
   event.starterIntent ||
@@ -541,6 +544,12 @@ function RootContextCard({ context }) {
     );
 
     const data = await response.json();
+    if (!response.ok) {
+      setMessage(cleanMessage);
+      setTypedError("Unable to answer. Check your question and try again.");
+      setConversation(current=>current.filter(row=>row!==userEntry));
+      setIsThinking(false);return;
+    }
     if (data.evidenceStatus) {
   setEvidenceStatus(data.evidenceStatus);
 }
@@ -550,6 +559,7 @@ function RootContextCard({ context }) {
   {
     id: `${Date.now()}-root`,
     role: "assistant",
+    kind:outputKind(cleanMessage,conversation.at(-1)?.kind),
     documentHandoff: data.documentHandoff || null,
     draftOrigin: data.draftOrigin || null,
     content:
@@ -660,7 +670,7 @@ async function startVoiceConversation() {
           Authorization: `Bearer ${hrApiAccess?.accessToken || ""}`,
         },
         body: JSON.stringify({
-          organisation_id: hrApiAccess?.organisationId,
+          organisation_id: hrApiAccess?.organisationId, businessRange,
         }),
       }
     );
@@ -1007,6 +1017,9 @@ function stopVoiceConversation() {
           <p style={styles.kicker}>Root Workplace</p>
 
           <h1 style={styles.title}>Ask Root</h1>
+      <BusinessPerformance key={hrApiAccess?.organisationId} org={hrApiAccess?.organisationId} onRange={setBusinessRange}
+        locked={isVoiceActive||voiceStatus==="connecting"||isThinking}
+        onAsk={prompt=>{setMessage(prompt);requestAnimationFrame(()=>document.getElementById("hr-question")?.focus())}} />
 
           {loading ? (
             <p style={styles.text}>
@@ -1369,14 +1382,13 @@ function stopVoiceConversation() {
                 styles.rootResponse
               }
             >
-              {formatRootMessage(
-                entry.content
-              )}
+              {entry.voiceSessionId?formatRootMessage(entry.content):<WorkplaceAnswer content={entry.content}/>}
             </div>
           )}
         </div>
 
         {!isUser && <CorporateOutputActions key={`${hrApiAccess?.organisationId}:${entry.id}`} entry={entry} access={hrApiAccess}
+          onRefine={entry===conversation.at(-1)&&!entry.voiceSessionId?()=>{setMessage("Refine the previous response by ");document.getElementById("hr-question")?.focus()}:null}
           actionSaved={savedResponseActions.includes(`${hrApiAccess?.organisationId}:${entry.id}`)}
           onReviewAction={response => setActionReview({ entry: response, organisationId: hrApiAccess.organisationId })} />}
         {!isUser &&
@@ -1421,8 +1433,9 @@ function stopVoiceConversation() {
                   <div ref={conversationEndRef} />
                 </div>
 
+                {typedError&&<p role="alert">{typedError}</p>}
                 <form onSubmit={handleSend} style={styles.messageForm}>
-                  <textarea
+                  <textarea id="hr-question"
                     value={message}
                     onChange={(event) => setMessage(event.target.value)}
                     onKeyDown={(event) => {
@@ -1435,7 +1448,7 @@ function stopVoiceConversation() {
                         handleSend(event);
                       }
                     }}
-                    placeholder="Ask Root about the organisation picture..."
+                    maxLength={4000} placeholder="Ask Root about the organisation picture..."
                     rows={3}
                     style={styles.messageInput}
                   />

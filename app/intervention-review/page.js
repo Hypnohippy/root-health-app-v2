@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import { useEffect, useState } from "react";
 import Nav from "../../components/Nav";
 import RootAtmosphere from "../../components/RootAtmosphere";
@@ -153,6 +154,7 @@ export default function InterventionReviewsPage(){
       <p>Observe what changed after targeted support, using protected wellbeing evidence already in Root. Delivery, outcome movement and evidence confidence are distinct; a coinciding improvement is not proof of cause.</p>
       <div className="actions"><button onClick={()=>setEditing(value=>!value)} type="button">＋ Record intervention</button><button type="button" className="secondary" onClick={load} disabled={loading}>↻ Refresh evidence</button></div>
     </header>
+      <BusinessPerformance key={organisationId} org={organisationId} refresh={reviews} />
     {error?<p role="alert" className="error">{error}</p>:null}
     {message?<p role="status" className="notice">{message}</p>:null}
     {editing?<section className="card"><p className="eyebrow">01 · Name the agreed intervention</p><h2>Plan how you'll assess the outcome</h2>

@@ -29,8 +29,9 @@ test("business evidence compares new figures to most recent measured figures wit
 test("missing current figure is not misrepresented as a fresh measurement", () => {
   const result = buildOrganisationBusinessEvidenceReview({ organisationReviews: history.slice(0, 3) });
   const sickness = result.measures.find(m => m.key === "sickness_days");
-  assert.equal(sickness.current, null);
-  assert.equal(sickness.comparable, false);
+  assert.equal(sickness.current, 122);
+  assert.equal(sickness.lastRecorded, "2026-10-31");
+  assert.equal(sickness.previous, 134);
 });
 test("business events and initiatives are selected by buttons and saved as context", () => {
   const form = readFileSync(new URL("../app/organisation-learning/page.js", import.meta.url), "utf8");

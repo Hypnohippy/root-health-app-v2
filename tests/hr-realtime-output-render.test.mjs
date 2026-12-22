@@ -8,7 +8,7 @@ const React = require('react');
 const swc = require('next/dist/build/swc');
 process.env.NEXT_IGNORE_INCORRECT_LOCKFILE = '1';
 await swc.loadBindings();
-const files = ['lib/hrRealtimeTranscript.js', 'lib/corporateOutput.js', 'components/CorporateDocumentDraft.js', 'components/CorporateOutputActions.js', 'app/hr-coach/page.js'];
+const files=['lib/workplaceQuestions.js','components/WorkplaceAnswer.js','lib/hrRealtimeTranscript.js', 'lib/corporateOutput.js', 'components/CorporateDocumentDraft.js', 'components/CorporateOutputActions.js', 'app/hr-coach/page.js'];
 const compiled = {};
 for (const file of files) {
   let source = fs.readFileSync(file, 'utf8');
@@ -43,7 +43,7 @@ function harness() {
   const page = modules['app/hr-coach/page.js'].default;
   invoke(page, {});
   const slots = states.get(page);
-  slots[0] = false; slots[21] = { organisationId: 'org', accessToken: 'fixture' };
+  slots[0] = false; slots[24] = { organisationId: 'org', accessToken: 'fixture' };
   const session = { id: 'voice', transcript: modules['lib/hrRealtimeTranscript.js'].createHRRealtimeTranscript('voice') };
   fixture.sessionRef.current = session;
   return { event: event => fixture.event(event, session), render: () => expand(invoke(page, {})), slots };
@@ -63,9 +63,9 @@ for (const terminal of ['response.output_item.done', 'response.done']) {
     assert.equal(saves(tree).length, 1);
     assert.doesNotMatch(text(tree), /Protected evidence PDF|Document Draft/);
     saves(tree)[0].props.onClick();
-    assert.equal(h.slots[16].entry.content, recommendation);
-    assert.equal(h.slots[16].entry.voiceSessionId, 'voice');
-    assert.equal(h.slots[16].organisationId, 'org');
+    assert.equal(h.slots[18].entry.content, recommendation);
+    assert.equal(h.slots[18].entry.voiceSessionId, 'voice');
+    assert.equal(h.slots[18].organisationId, 'org');
   });
 }
 test('separate items, duplicate completion and interruption keep controls on the eligible item only', () => {
