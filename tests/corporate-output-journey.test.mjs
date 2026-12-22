@@ -25,7 +25,7 @@ test('only explicit owner and unambiguous valid dates prefill',()=>{
  assert.equal(draft.owner,'Jordan');assert.equal(draft.start_date,'2026-09-10');assert.equal(draft.review_date,null);
  assert.equal(prepareActionReview({content:'Review date: 2026-02-31'}).review_date,null);
 });
-const files=['lib/evidenceCheckPresentation.js','lib/corporateOutputPresentation.js','lib/actionReviewDraft.js','lib/corporateOutput.js','components/CorporateDocumentPreview.js','components/CorporateOutputStyles.js','components/CorporateDocumentDraft.js','components/CorporateOutputActions.js','components/ActionReviewCard.js','app/hr-coach/page.js'];
+const files=['lib/workplaceQuestions.js','components/WorkplaceAnswer.js','lib/evidenceCheckPresentation.js','lib/corporateOutputPresentation.js','lib/actionReviewDraft.js','lib/corporateOutput.js','components/CorporateDocumentPreview.js','components/CorporateOutputStyles.js','components/CorporateDocumentDraft.js','components/CorporateOutputActions.js','components/ActionReviewCard.js','app/hr-coach/page.js'];
 let registrations='';
 for(const file of files){
  let source=fs.readFileSync(file,'utf8');
