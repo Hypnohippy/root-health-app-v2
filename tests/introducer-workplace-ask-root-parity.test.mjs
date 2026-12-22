@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
-const [api,ui,migration,auth,privacy] = await Promise.all([
+const [route,ui,migration,auth,privacy] = await Promise.all([
  "app/api/introducer/workplace-ask-root/route.js",
  "app/introducer/workplace-overview/page.js",
  "supabase/migrations/20261129140500_introducer_workplace_ask_root_shared_budget.sql",
@@ -10,6 +10,7 @@ const [api,ui,migration,auth,privacy] = await Promise.all([
  "lib/organisationInsightsServer.js",
 ].map(read));
 
+const api=route+await read("lib/demoEmployerEvidence.server.js");
 test("AI request authorises actual named introducer and uses only their mapped fake employer",()=>{
  assert.match(api,/isIntroducerDeployment\(process\.env\)/);
  assert.match(api,/authorizeProfessionalIntroducer\(\{ request \}\)/);

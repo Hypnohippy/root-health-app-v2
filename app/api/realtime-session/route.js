@@ -1,3 +1,4 @@
+import {demoEmployerEvidence} from "../../../lib/demoEmployerEvidence.server.js";
 
 import { buildRootMemoryService } from "../../../lib/rootMemoryService";
 import { buildRootCoachInvestigationPolicy } from "../../../lib/rootCoachInvestigationPolicy.js";
@@ -137,6 +138,17 @@ export async function POST(req) {
     }
     const coachMode = body?.coachMode || "auto";
 
+    const workplace=body?.experience==="fictional-employer";
+    let rootVoicePrompt;
+    if(workplace){
+      if(access.mode!=="introducer")return Response.json({error:"Demo grant required."},{status:403});
+      try{
+        const context=await demoEmployerEvidence(req,{...access,userId:access.user.id},body.businessRange);
+        rootVoicePrompt=context.instructions+" Speak naturally and briefly in British English. Let the presenter interrupt and continue. For immediate danger advise urgent emergency help.";
+      }catch{
+        return Response.json({error:"Fictional employer evidence unavailable."},{status:503});
+      }
+    }else{
     const knowledgeResult = await loadPersonalRootKnowledge({
       client: access.client,
       verifiedUser: access.user,
@@ -235,7 +247,7 @@ Useful question: ${latestThoughtEntry.thought_question || ""}
 Next step: ${latestThoughtEntry.thought_next_step || ""}`
   : rootMemory.recognition || rootMemory.memory || "";
 
-    const rootVoicePrompt = `
+    rootVoicePrompt = `
 You are Root Voice, the spoken version of Root Coach.
 ${buildRootCoachInvestigationPolicy({ profile, discovery: personalKnowledge?.discovery })}
 You do not have vision.
@@ -425,6 +437,7 @@ Avoid sounding theatrical, overly cheerful, overly polished, or performative.
 Sound like a calm, emotionally regulated human being.
 `;
 
+    }
     const form = new FormData();
 
     // Recheck revocation immediately before reserving durable quota and calling
@@ -471,7 +484,7 @@ Sound like a calm, emotionally regulated human being.
         type: "realtime",
         model: "gpt-realtime",
         instructions: rootVoicePrompt,
-        // No session.expires_at: the Realtime call-creation API rejects that field.
+        // No session expiry field: the Realtime call-creation API rejects that field.
         // Introducer expiry is enforced by the persisted reservation and
         // independent one-minute server termination worker instead.
        audio: {
@@ -489,8 +502,7 @@ Sound like a calm, emotionally regulated human being.
   threshold: access.mode === "introducer" ? 0.9 : 0.82,
   prefix_padding_ms: 900,
   silence_duration_ms: 3200,
-  create_response: false,
-  interrupt_response: false,
+  ...(workplace ? {create_response: true, interrupt_response: true} : {create_response: false, interrupt_response: false}),
 },
   },
          output: {

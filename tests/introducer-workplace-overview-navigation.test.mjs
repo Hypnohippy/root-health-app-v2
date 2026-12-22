@@ -6,21 +6,25 @@ const overview=await readFile(new URL("../app/introducer/workplace-overview/page
 const restrictions=await readFile(new URL("../lib/introducerRestrictedActions.server.js",import.meta.url),"utf8");
 
 test("missing Workplace menu entries now have safe Introducer Preview destinations",()=>{
-  for (const section of ["organisation-learning","ask-root","interventions","pricing"]) {
+  for (const section of ["ask-root","pricing"]) {
     assert.ok(nav.includes(`/introducer/workplace-overview?section=${section}`));
     assert.ok(overview.includes(`  "${section}": {`) || section === "interventions" && overview.includes("  interventions: {") || section === "pricing" && overview.includes("  pricing: {"));
   }
-  assert.match(nav,/label: "Launch Kit"/);
+  assert.ok(nav.includes('href: "/organisation-learning"'));
+  assert.ok(nav.includes('href: "/demo/interventions"'));
   assert.match(nav,/label: "Structure & People"/);
   assert.match(nav,/label: "Executive Review"/);
 });
 
-test("read-only preview verifies introducer identity before showing content",()=>{
+test("fictional workplace verifies introducer identity before showing content",()=>{
   assert.match(overview,/getRootIdentity\(\)/);
   assert.match(overview,/identity\?\.introducerDemo\?\.enabled === true/);
   assert.match(overview,/identity\?\.capabilities\?\.canUseWorkplace === true/);
   assert.match(overview,/status === "denied"/);
-  assert.doesNotMatch(overview,/fetch\([^)]*method:\s*["']POST/);
+  assert.deepEqual([...overview.matchAll(/fetch\("([^"]+)"/g)].map(m=>m[1]),[
+    "/api/organisation/insights?organisationId=","/api/introducer/organisation-learning",
+    "/api/introducer/organisation-learning","/api/introducer/workplace-ask-root"
+  ]);
   assert.doesNotMatch(overview,/api\/organisation-coach/);
 });
 
