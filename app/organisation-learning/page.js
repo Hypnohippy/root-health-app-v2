@@ -1,4 +1,5 @@
 "use client";
+import {useLearningPeriods,Connections} from "../../components/BusinessPerformance";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
 import { latestOrganisationReviews } from "../../lib/organisationLearningHistory.js";
 import { latestRecordedFictionalMeasures } from "../../lib/introducerDemoMeasureHistory.js";
@@ -15,46 +16,11 @@ import {
   setActiveExperience,
 } from "../../lib/rootIdentity";
 
-const BUSINESS_EVENT_OPTIONS = [
-  "Annual appraisals",
-  "Restructure",
-  "Seasonal demand",
-  "Peak trading",
-  "Leadership change",
-  "Acquisition or merger",
-  "New contract",
-  "Redundancies",
-  "Shift pattern change",
-  "Policy change",
-];
-
-const INITIATIVE_OPTIONS = [
-  "Manager training",
-  "Mental Health First Aiders",
-  "Flexible working",
-  "Wellbeing campaign",
-  "New employee benefits",
-  "Leadership development",
-  "Workload review",
-  "Employee assistance programme",
-  "Recognition programme",
-  "Health and safety initiative",
-];
-
-const WATCH_OPTIONS = [
-  "Stress",
-  "Burnout",
-  "Recovery",
-  "Sleep",
-  "Retention",
-  "Sickness absence",
-  "Productivity",
-  "Customer satisfaction",
-  "Agency spend",
-  "Manager confidence",
-];
+import {BUSINESS_EVENT_OPTIONS,INITIATIVE_OPTIONS} from "../../lib/learningColumns";
+import {WATCH_PRIORITIES as WATCH_OPTIONS} from "../../lib/rootOrganisationPriorities";
 
 const EMPTY_MEASURES = {
+  departures:"",headcount:"",
   sickness_days: "",
   turnover: "",
   agency_spend: "",
@@ -521,7 +487,7 @@ function MeasureInput({
           className={currency ? "measureInput currencyInput" : "measureInput"}
           type="number"
           min="0"
-          step={currency ? "0.01" : "1"}
+          step={["departures","vacancies"].includes(name)?"1":"0.01"}
           name={name}
           value={value}
           onChange={onChange}
@@ -574,6 +540,7 @@ export default function OrganisationLearningPage() {
   const [initiativeNotes, setInitiativeNotes] = useState("");
 
   const [selectedWatchItems, setSelectedWatchItems] = useState([]);
+  const [otherWatchConcern,setOtherWatchConcern]=useState("");
 
   const [isDragging, setIsDragging] = useState(false);
   const [spreadsheetLoading, setSpreadsheetLoading] = useState(false);
@@ -642,8 +609,9 @@ export default function OrganisationLearningPage() {
       setPreviousReview(reviews[0] || null);
       const recordedFictionalMeasures = latestRecordedFictionalMeasures(reviews);
       setDemoPreviousMeasures(recordedFictionalMeasures);
-      setMeasures(recordedFictionalMeasures);
+      setMeasures(EMPTY_MEASURES);
       setSelectedWatchItems(Array.isArray(reviews[0]?.watch_items) ? reviews[0].watch_items : []);
+      setOtherWatchConcern((reviews[0]?.watch_items||[]).find(x=>x.startsWith("Other: "))?.slice(7)||"");
       setLoading(false);
       return;
     } catch (error) {
@@ -1355,30 +1323,13 @@ const reflection = useMemo(
 
   function handleMeasureChange(event) {
     const { name, value } = event.target;
-
+    ledger.markManual(name);
     setMeasures((current) => ({
       ...current,
       [name]: value,
     }));
 
     setMessage("");
-  }
-
-  function copyPreviousMeasures() {
-    // Latest demo review may contain only observation priorities.
-    if (membership?.isIntroducerDemo && demoPreviousMeasures) {
-      setMeasures({ ...demoPreviousMeasures });
-      setDataMethod("manual");
-      return;
-    }
-    if (!previousReview) return;
-    setMeasures(Object.fromEntries(
-      Object.keys(EMPTY_MEASURES).map(key => {
-        const value = previousReview?.[key];
-        return [key, value === null || value === undefined ? "" : String(value)];
-      })
-    ));
-    setDataMethod("manual");
   }
 
   function resetSpreadsheet() {
@@ -1397,7 +1348,13 @@ const reflection = useMemo(
   }
 }
 
+  const [scanWorkbook,setScanWorkbook]=useState(false);
   async function processSpreadsheetFile(file) {
+    if(!isOnboarding&&!scanWorkbook){
+      resetSpreadsheet();
+      await ledger.upload(file);
+      return;
+    }
   setSpreadsheetError("");
   setSpreadsheetMessage("");
   setOrganisationIntelligence(null);
@@ -1650,6 +1607,8 @@ const reflection = useMemo(
       return;
     }
 
+    if(!isOnboarding&&Object.keys(valuesToApply).some(k=>String(measures[k]??"").trim())){setSpreadsheetError("Clear existing figures for the same measures before applying these suggestions.");return;}
+    ledger.markImported(Object.keys(valuesToApply));
     setMeasures((current) => ({
       ...current,
       ...valuesToApply,
@@ -2332,7 +2291,8 @@ if (secureSetupToken) {
     window.location.href =
       "/org-insights";
   }
-    async function saveReview() {
+  const ledger=useLearningPeriods(isOnboarding?null:membership?.organisation_id,measures);
+  async function saveReview() {
     if (isOnboarding) {
       await createOrganisationAndFirstReview();
       return;
@@ -2345,11 +2305,15 @@ if (secureSetupToken) {
       return;
     }
 
-    const hasAnyMeasure = Object.values(measures).some(
+    if(otherWatchConcern.trim() && otherWatchConcern.trim().length<4){
+      setErrorMessage("Enter at least four characters for the other concern or clear it.");return;
+    }
+    const hasAnyMeasure = ledger.file || Object.values(measures).some(
       (value) => value !== ""
     );
 
     const hasContext =
+      Boolean(previousReview?.watch_items?.length) ||
       selectedEvents.length > 0 ||
       selectedInitiatives.length > 0 ||
       selectedWatchItems.length > 0 ||
@@ -2363,6 +2327,8 @@ if (secureSetupToken) {
       return;
     }
 
+    let entries;
+    try{entries=ledger.prepare()}catch(e){setErrorMessage(e.message);return}
     setSaving(true);
     setReviewComplete(false);
     setMessage("");
@@ -2409,6 +2375,7 @@ if (secureSetupToken) {
             Authorization: "Bearer " + session.access_token,
           },
           body: JSON.stringify({
+            entries, settings:{context:ledger.context},
             sickness_days: payload.sickness_days,
             turnover: payload.turnover,
             agency_spend: payload.agency_spend,
@@ -2447,7 +2414,7 @@ if (secureSetupToken) {
             !sameChoices(data?.business_events, selectedEvents)) {
           throw new Error("The saved review did not retain all your choices. Nothing has been marked complete.");
         }
-        setReviewHistory(readback.reviews);
+        setReviewHistory(readback.reviews);ledger.completed();
       } catch (cause) {
         error = cause instanceof Error ? cause : new Error("Fictional review save failed.");
       }
@@ -2475,10 +2442,10 @@ if (secureSetupToken) {
     setPreviousReview(data);
     if (!membership?.isIntroducerDemo) setReviewHistory((current) => [data, ...current]);
 
-    // Demo figures persist across review entries and remain editable.
+    // Show previous values as references. Never copy totals forward.
     if (membership?.isIntroducerDemo) {
       const confirmed = latestRecordedFictionalMeasures([data, ...reviewHistory]);
-      setMeasures(confirmed);
+      setMeasures(EMPTY_MEASURES);
       setDemoPreviousMeasures(confirmed);
     } else {
       setMeasures(EMPTY_MEASURES);
@@ -2492,7 +2459,7 @@ if (secureSetupToken) {
     setDataMethod("manual");
 
     setSelectedWatchItems(Array.isArray(data?.watch_items) ? data.watch_items : selectedWatchItems);
-    setMessage("Review saved and verified. Your selected observation priorities will be carried into Root's future workplace reviews.");
+    setMessage("Review saved. Your selected observation priorities will be carried into Root's future workplace reviews.");
     setReviewComplete(true);
 
 setSaving(false);
@@ -2584,10 +2551,7 @@ window.scrollTo({
     </h2>
 
     <p className="reviewCompleteText">
-      Root will now compare today's evidence with future reviews,
-      look for relationships with anonymous workforce wellbeing,
-      strengthen confidence as more evidence is collected and
-      automatically update Organisation Insights as new evidence develops.
+      When you open Organisation Insights, Root compares available evidence with earlier reviews. Trends alongside anonymous workforce wellbeing do not establish cause.
     </p>
 
     <div className="reviewChecklist">
@@ -2908,14 +2872,11 @@ window.scrollTo({
                   <p className="sectionLabel">Spreadsheet import</p>
                   <h2>Drop your organisation data into Root</h2>
 
-                  <p className="cardIntro">
-  Root will inspect every worksheet, identify likely organisation
-  measures and show where each figure came from before anything is
-  added to the review.
-</p>
+                  {!isOnboarding&&<label><input type="checkbox" checked={scanWorkbook} onChange={e=>{resetSpreadsheet();ledger.discard();setScanWorkbook(e.target.checked)}}/> Scan all sheets for a single review instead</label>}
+                  {isOnboarding||scanWorkbook?<p className="cardIntro">Review suggested figures from across the workbook before applying them to one period.</p>:<p className="cardIntro">Use a first sheet with column headings and organisation totals only. You can add other figures manually.</p>}
 
                   <input
-                    ref={fileInputRef}
+                    ref={fileInputRef} aria-label="Map spreadsheet"
                     className="hiddenFileInput"
                     type="file"
                     accept=".csv,.xlsx,.xls"
@@ -2960,6 +2921,7 @@ window.scrollTo({
                     <small>Supports Excel .xlsx, .xls and CSV files</small>
                   </div>
 
+                  {!isOnboarding&&!scanWorkbook&&ledger.importer}
                   {spreadsheetError && (
                     <div className="importError">{spreadsheetError}</div>
                   )}
@@ -3765,68 +3727,15 @@ window.scrollTo({
                 </section>
               )}
 
-              {dataMethod === "connected" && (
-                <section className="glassCard connectedCard">
-                  <div className="connectedIcon">↗</div>
-
-                  <p className="sectionLabel">Connected systems</p>
-                  <h2>Direct integrations are coming later</h2>
-
-                  <p>
-                    This area will eventually allow Root to receive approved
-                    organisation measures from systems such as HR, payroll and
-                    workforce-planning platforms.
-                  </p>
-
-                  <p>
-                    Manual entry and spreadsheet import remain available now,
-                    ensuring organisations are not dependent on an integration
-                    before they can begin building evidence.
-                  </p>
-
-                  <button
-                    type="button"
-                    className="copyButton"
-                    onClick={() => setDataMethod("spreadsheet")}
-                  >
-                    Upload a spreadsheet instead
-                  </button>
-                </section>
-              )}
-
-              {(dataMethod === "manual" ||
-                dataMethod === "spreadsheet") && (
-                <section className="glassCard">
+              {dataMethod === "connected" && <section className="glassCard connectedCard"><Connections/></section>}
+              <section className="glassCard">
                   <div className="cardHeader">
                     <div>
                       <p className="sectionLabel">Business measures</p>
                       <h2>Current organisation figures</h2>
-                      {membership?.isIntroducerDemo ? (
-                        <p style={{ color: "#2b6047", fontWeight: 700 }}>
-                          Fictional figures restored from Northstar Studio's recorded reviews.
-                          Edit them and save a new review to test business movement.
-                          They are never used as real customer figures.
-                        </p>
-                      ) : null}
-
-                      <p>
-                        Enter or review the figures available to your
-                        organisation. You do not need to complete every field.
-                      </p>
                     </div>
-
-                    {previousReview && (
-                      <button
-                        className="copyButton"
-                        type="button"
-                        onClick={copyPreviousMeasures}
-                      >
-                        {membership?.isIntroducerDemo ? "Restore saved fictional figures" : "Use previous figures"}
-                      </button>
-                    )}
                   </div>
-
-                  <div className="measureList">
+                  {isOnboarding?(<div className="measureList">
                     <MeasureInput
                       label="Sickness days"
                       name="sickness_days"
@@ -3868,8 +3777,16 @@ window.scrollTo({
                       onChange={handleMeasureChange}
                     />
                   </div>
+                ):<>
+                    {ledger.period}
+                    <div className="measureList">
+                    {Object.entries({sickness_days:"Sickness days",departures:"Staff departures (people)",headcount:"Average workforce (people)",turnover:"Reported turnover (%)",agency_spend:"Agency spend",overtime_hours:"Overtime hours",vacancies:"Current vacancies"}).map(([name,title])=>{
+                      const prior=ledger.latest(name==="turnover"?"reported_turnover":name);
+                      return <MeasureInput key={name} label={title+(prior?" · last "+prior.period_end:"")} name={name} value={measures[name]??""} previousValue={prior?.amount??demoPreviousMeasures?.[name]??previousReview?.[name]} currency={name==="agency_spend"} onChange={handleMeasureChange}/>;
+                    })}
+                    </div>
+                  </>}
                 </section>
-              )}
 
               <section className="glassCard">
                                <p className="sectionLabel">
@@ -3931,8 +3848,7 @@ window.scrollTo({
                 <h2>What support or changes have been introduced?</h2>
 
                 <p className="cardIntro">
-                  Root will remember when initiatives began and observe what
-                  happened during the same period.
+                  Selections use the review date. Import dated initiatives for earlier starts. Record delivery and a target in Intervention Review to evaluate an outcome.
                 </p>
 
                 <div className="choiceGrid">
@@ -3978,8 +3894,7 @@ window.scrollTo({
                 <h2>What would you like Root to watch?</h2>
 
                 <p className="cardIntro">
-                  Root will look for meaningful relationships over time and
-                  report them using an appropriate level of confidence.
+                  Root reviews available measures when you open a report. Where evidence is missing, a priority remains a question to investigate.
                 </p>
 
                 <div className="watchGrid">
@@ -4008,6 +3923,26 @@ window.scrollTo({
                     );
                   })}
                 </div>
+
+                <label style={{display:"grid",gap:8,marginTop:16,fontWeight:700}}>
+                  Other workplace concern (optional)
+                  <input type="text" maxLength={120} value={otherWatchConcern}
+                    onChange={(event)=>{
+                      const value=event.target.value.replace(/[\r\n\t]+/g," ").slice(0,120);
+                      setOtherWatchConcern(value);
+                      setSelectedWatchItems(current=>{
+                        const other=current.filter(item=>!item.startsWith("Other: "));
+                        return value.trim().length>=4?[...other,"Other: "+value.trim()]:other;
+                      });
+                    }}
+                    placeholder="Describe an issue that is not listed"
+                    style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1px solid #b6c5b7"}}
+                  />
+                  <span style={{fontWeight:400,fontSize:13,lineHeight:1.55}}>
+                    General organisational context only. Avoid names, individual cases or private health details.
+                    Root treats this as HR-reported, not something detected from employee scores.
+                  </span>
+                </label>
 
                 <p className="evidenceNote">
                   Root reports observed relationships and direction. It does
@@ -4042,7 +3977,7 @@ window.scrollTo({
   className="saveButton"
   type="button"
   onClick={saveReview}
-  disabled={saving}
+  disabled={saving||ledger.busy}
 >
   {saving
   ? isOnboarding
@@ -4068,7 +4003,7 @@ window.scrollTo({
             <aside className="timelineColumn">
               <section className="timelineCard">
                 <p className="sectionLabel">Organisation memory</p>
-                <h2>Learning timeline</h2>
+                <h2 id="measure-history">Learning timeline</h2>{!isOnboarding&&ledger.timeline}
 
                 <p>
                   Each completed review adds context to Root&apos;s
@@ -4186,6 +4121,8 @@ const pageStyles = `
   }
 
   .shell {
+    min-width: 0;
+    box-sizing: border-box;
     width: 100%;
     max-width: 1220px;
     padding: 38px;

@@ -7,6 +7,8 @@ import RootEnso from "../../components/RootEnso";
 import RootAtmosphere from "../../components/RootAtmosphere";
 import { resolvePersonalRootContext } from "../../lib/personalRootContext";
 
+import OptionalCheckIn from "../../components/OptionalCheckIn";
+
 const questions = [
   ["stress_score", "Stress", "0 = calm, 10 = overwhelmed"],
 
@@ -43,6 +45,8 @@ const questions = [
   ["burnout_score", "Burnout", "0 = none, 10 = severe"],
 ];
 export default function AssessmentPage() {
+  const [optional, setOptional] = useState({});
+  const extras = Object.keys(optional).length ? {optional_scores: optional} : {};
   const [scores, setScores] = useState({
     stress_score: 5,
     sleep_score: 5,
@@ -231,7 +235,7 @@ const { error } = await supabase
       profile_key: profileKey,
       organisation_id: organisationId,
       assessment_type: assessmentType,
-      ...scores,
+      ...scores, ...extras,
       notes: notes.trim(),
     },
   ]);
@@ -276,6 +280,7 @@ if (baselineError) {
 
 setSaved(true);
 setNotes("");
+setOptional({});
 
 if (typeof window !== "undefined") {
   const params = new URLSearchParams(
@@ -389,6 +394,8 @@ setSaving(false);
                 </div>
               ))}
             </div>
+
+            <OptionalCheckIn answers={optional} onChange={setOptional} styles={styles} />
 
             <textarea
               style={styles.textarea}

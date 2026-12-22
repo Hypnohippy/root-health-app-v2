@@ -1,4 +1,5 @@
 "use client";
+import BusinessPerformance from "../../components/BusinessPerformance";
 import OrganisationPriorityPanel from "../../components/OrganisationPriorityPanel";
 import ExecutiveBusinessEvidence from "../../components/ExecutiveBusinessEvidence";
 import { withOrganisationActionContext } from "../../lib/organisationActions.js";
@@ -1021,6 +1022,12 @@ return (
       .business-evidence-interpretation p { margin: 0 0 18px; }
       .business-evidence-interpretation p:last-child { margin-bottom: 0; }
       .business-evidence-empty { padding: 20px; background: #f2f5f0; line-height: 1.6; }
+      @media screen and (max-width:650px) {
+        .root-report-body .report-page {padding:18px !important;min-height:0 !important;overflow-wrap:anywhere}
+        .root-report-body .review-grid {grid-template-columns:minmax(0,1fr) !important}
+        .root-report-body .report-page > * {min-width:0;max-width:100%;box-sizing:border-box}
+        .root-report-body .report-page svg {max-width:100%}
+      }
       @media print {
         .business-evidence-table-wrap { overflow: visible; }
         .business-evidence-table tr { break-inside: avoid; page-break-inside: avoid; }
@@ -1105,6 +1112,7 @@ return (
         </div>
       </div>
 
+      <BusinessPerformance executive key={organisation?.id} org={organisation?.id}  />
       <div style={styles.briefSummary}>
         <p>
           Root has analysed the
@@ -1118,7 +1126,7 @@ return (
         </p>
       </div>
 
-      <div style={styles.glanceGrid}>
+      <div className="review-grid" style={styles.glanceGrid}>
         <div style={styles.glanceCard}>
           <span>
             Workforce Wellbeing Index
@@ -1174,7 +1182,7 @@ return (
         </p>
 
         <div
-          style={styles.positionGrid}
+          className="review-grid" style={styles.positionGrid}
         >
           <div
             style={styles.positionCard}
@@ -1275,7 +1283,7 @@ return (
         subtitle="Measured facts are separated from interpretation, alternative explanations and the evidence still required."
       />
 
-      <div style={styles.reasoningGrid}>
+      <div className="review-grid" style={styles.reasoningGrid}>
         <div
           style={styles.reasoningCard}
         >
@@ -1443,7 +1451,7 @@ return (
         subtitle="Every score is explained so the report can be used confidently without specialist training."
       />
 
-      <div style={styles.guideGrid}>
+      <div className="review-grid" style={styles.guideGrid}>
         <div style={styles.guideItem}>
           <strong>Difficulty scores: 0–10</strong>
           <p>
@@ -1559,7 +1567,7 @@ subtitle={
     {privacyMinimum} matched participants is reached. The chart shows the evidence collected so far.
   </p>
 )}
-      <div style={styles.trendSummaryGrid}>
+      <div className="review-grid" style={styles.trendSummaryGrid}>
         <MiniMetric
   label={hasComparison ? "Stress movement" : "Stress baseline"}
   value={

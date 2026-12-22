@@ -1,3 +1,4 @@
+import {coachPeriods} from "../../../../lib/businessSource.js";
 import { authorizeProfessionalIntroducer, professionalDemoErrorResponse } from "../../../../lib/professionalIntroducerDemoAuth.server.js";
 import { handleOrganisationInsights } from "../../../../lib/organisationInsightsServer.js";
 import { beginIntroducerPlaybookAi, finishIntroducerPlaybookAi } from "../../../../lib/introducerPlaybookAiBudget.server.js";
@@ -22,6 +23,7 @@ function approvedEvidence(snapshot, organisationName) {
   return {
     employer: String(organisationName || "Fictional employer").slice(0, 90),
     isFictionalDemo: true,
+    observationPriorities:(snapshot.priorityFocus||[]).map(({label,availability,detail})=>({label,availability,detail})),
     privacyMinimum: snapshot?.privacyMinimum ?? 5,
     baselineSuppressed: snapshot?.baselineSuppressed !== false,
     outcomeSuppressed: snapshot?.outcomeSuppressed !== false,
@@ -32,6 +34,8 @@ function approvedEvidence(snapshot, organisationName) {
       participationRate: participation.participationRate ?? null,
     },
     metrics,
+    optionalDifficulties:snapshot.baselineSuppressed?[]:snapshot.optionalResults||[],
+    interpretation:"Self-reported difficulty only. Never infer incidents, business output, customer satisfaction or causation.",
     watchArea: snapshot?.outcomeSuppressed ? null : snapshot?.watchArea ?? null,
     recommendedFocus: snapshot?.recommendedFocus ?? null,
     confidenceLabel: snapshot?.confidenceLabel ?? null,
@@ -104,7 +108,7 @@ export async function POST(request) {
             "Explain uncertain patterns honestly. Treat correlation as noncausal; recommend a practical leadership next question or step.",
             "If baseline or outcomes are suppressed, say why and do not infer hidden values.",
             "Do not give medical diagnoses or personalised medical advice. Answer calmly, concretely, in 3–6 short paragraphs.",
-            "Authoritative evidence JSON:", JSON.stringify(evidence),
+            "Authoritative evidence JSON:", JSON.stringify(evidence), await coachPeriods(access,"fictional",body.businessRange),
           ].join("\n") },
           ...history,
           { role: "user", content: question },

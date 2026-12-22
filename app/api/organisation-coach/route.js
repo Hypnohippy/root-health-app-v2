@@ -1,3 +1,4 @@
+import {coachPeriods} from "../../../lib/businessSource.js";
 import { buildHROrganisationPrompt } from "../../../lib/hrOrganisationPrompt.js";
 import { createDraftOrigin } from '../../../lib/corporateDocumentDraft.js';
 import { createCorporateDocumentHandoff } from '../../../lib/corporateDocumentServer.js';
@@ -652,7 +653,7 @@ const organisationContext = JSON.stringify({ workforce: organisation.workforceCo
     const messages = [
       {
         role: "system",
-        content: systemPrompt,
+        content: systemPrompt + await coachPeriods(authorised.supabase,authorised.organisationId,body.businessRange),
       },
       ...normaliseConversation(conversation),
       {

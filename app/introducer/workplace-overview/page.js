@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import BusinessPerformance from "../../../components/BusinessPerformance";
 import Nav from "../../../components/Nav";
 import RootAtmosphere from "../../../components/RootAtmosphere";
 import { getRootIdentity } from "../../../lib/rootIdentity";
@@ -61,6 +62,7 @@ const FEATURES = {
 export default function IntroducerWorkplaceOverview() {
   const [status, setStatus] = useState("checking");
   const [section, setSection] = useState("organisation-learning");
+  const [businessRange,setBusinessRange]=useState(null);
   const [question, setQuestion] = useState("");
   const [conversation, setConversation] = useState([]);
   const [asking, setAsking] = useState(false);
@@ -190,7 +192,7 @@ export default function IntroducerWorkplaceOverview() {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
         cache: "no-store",
-        body: JSON.stringify({ question: clean, history: conversation.slice(-6) }),
+        body: JSON.stringify({ question: clean, businessRange, history: conversation.slice(-6) }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result?.answer) throw new Error(result?.error || "Ask Root couldn't answer that question.");
@@ -249,6 +251,7 @@ export default function IntroducerWorkplaceOverview() {
             <section style={styles.hero}>
               <p style={styles.kicker}>ROOT WORKPLACE · INTRODUCER PREVIEW · FICTIONAL EMPLOYER DATA</p>
               <h1 style={styles.heading}>{feature.heading}</h1>
+              {["ask-root","organisation-learning","executive-review"].includes(section)&&<BusinessPerformance org="fictional" onRange={setBusinessRange}/>}
               <p style={styles.lead}>{feature.lead}</p>
             </section>
             <div style={styles.tabs}>
@@ -417,6 +420,7 @@ export default function IntroducerWorkplaceOverview() {
                     ))}
                   </div>
                   <form onSubmit={askRoot} style={styles.askForm}>
+                    <p>This fictional demonstration supports typed questions. Employer Voice is available in the live Workplace experience.</p>
                     <label htmlFor="workplace-ask-root">Your question</label>
                     <textarea id="workplace-ask-root" value={question} onChange={(e) => setQuestion(e.target.value)}
                       maxLength={1000} rows={3} style={styles.askInput} disabled={asking}
