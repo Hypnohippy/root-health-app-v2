@@ -1009,7 +1009,9 @@ function stopVoiceConversation() {
           <p style={styles.kicker}>Root Workplace</p>
 
           <h1 style={styles.title}>Ask Root</h1>
-      <BusinessPerformance key={hrApiAccess?.organisationId} org={hrApiAccess?.organisationId} onRange={setBusinessRange} />
+      <BusinessPerformance key={hrApiAccess?.organisationId} org={hrApiAccess?.organisationId} onRange={setBusinessRange}
+        locked={isVoiceActive||voiceStatus==="connecting"||isThinking}
+        onAsk={prompt=>{setMessage(prompt);requestAnimationFrame(()=>document.getElementById("hr-question")?.focus())}} />
 
           {loading ? (
             <p style={styles.text}>
@@ -1425,7 +1427,7 @@ function stopVoiceConversation() {
                 </div>
 
                 <form onSubmit={handleSend} style={styles.messageForm}>
-                  <textarea
+                  <textarea id="hr-question"
                     value={message}
                     onChange={(event) => setMessage(event.target.value)}
                     onKeyDown={(event) => {
