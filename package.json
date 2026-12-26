@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",
+    "@vercel/oidc": "4.0.9",
     "next": "16.5.1",
     "nodemailer": "10.6.7",
     "openai": "^4.104.0",
