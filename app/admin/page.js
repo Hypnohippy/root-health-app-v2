@@ -7,6 +7,8 @@ import {
 } from "react";
 
 import { supabase } from "../../lib/supabase";
+import { activationQuote, providers } from "../../lib/rootConnect.js";
+import RootConnect from "../../components/RootConnect";
 
 export default function RootGlobalAdminPage() {
   const [
@@ -524,6 +526,25 @@ export default function RootGlobalAdminPage() {
                 description="View the Root Workplace membership journey and commercial entry point."
                 href="/organisations/membership"
               />
+            </AdminSection>
+
+            <AdminSection kicker="ROOT CONNECT" title="Provider library">
+              <RootConnect getAccessToken={getAccessToken} />
+              <details style={styles.adminCard}>
+                <summary style={{ ...styles.cardTitle, cursor: "pointer" }}>Planned connections and activation fees</summary>
+                <p>Google Sheets is in local testing. Other providers remain dormant. Commercial approval and employer authorisation are required before activation.</p>
+                {providers.map(provider => (
+                  <p key={provider.id}>
+                    <strong>{provider.name}</strong>{" · "}
+                    {money(activationQuote(provider.category, 0).pence / 100)}
+                    {provider.category === "standard"
+                      ? ` first API connection, ${money(activationQuote("standard", 1).pence / 100)} each additional API connection`
+                      : " per live spreadsheet connection"}
+                  </p>
+                ))}
+                <p>Bespoke integrations from {money(activationQuote("bespoke").pence / 100)}. Complex enterprise integrations are individually quoted.</p>
+                <p>Manual entry, spreadsheet uploads and standard ongoing synchronisation are included.</p>
+              </details>
             </AdminSection>
 
             <AdminSection
